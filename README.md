@@ -9,7 +9,7 @@ Incluye una interfaz gráfica interactiva creada en Pygame (`play_vs_policy.py`)
 
 ## 🎥 **Presentación del Proyecto (Canva)**
 
-[https://www.canva.com/design/DAG5k6Gvu8E/zU_7COlVSSuiwEGmejyxeA/view?utm_content=DAG5k6Gvu8E&utm_campaign=designshare&utm_medium=link2&utm_source=uniquelinks&utlId=ha5d2b82af2](Canva)
+[https://www.canva.com/design/DAG5k6Gvu8E/zU_7COlVSSuiwEGmejyxeA/view?utm_content=DAG5k6Gvu8E&utm_campaign=designshare&utm_medium=link2&utm_source=uniquelinks&utlId=ha5d2b82af2](https://www.canva.com/design/DAG5k6Gvu8E/zU_7COlVSSuiwEGmejyxeA/view?utm_content=DAG5k6Gvu8E&utm_campaign=designshare&utm_medium=link2&utm_source=uniquelinks&utlId=ha5d2b82af2)
 
 ---
 
