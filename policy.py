@@ -1,9 +1,23 @@
-# policy.py (versión mejorada: bloqueo seguro profundidad-2 + chequeo selectivo profundidad-3)
-import math
+# policy.py (versión con detección de forks y depth-4 selective)
+# -------------------------------------------------------------
+# Esta versión implementa una política avanzada para Conecta 4
+# con:
+#   ✔ detección de victorias inmediatas
+#   ✔ bloqueos obligatorios
+#   ✔ detección de forks del oponente (amenazas dobles)
+#   ✔ creación de forks propios
+#   ✔ análisis selectivo profundidad-4 para movimientos seguros
+#   ✔ heurísticas posicionales
+#   ✔ ranking de movimientos riesgosos
+#   ✔ modo debug para inspección completa
+#
+# El objetivo es maximizar defensivamente estabilidad sin caer en trampas
+# de doble-amenaza del oponente, mientras busca oportunidades forzadas.
+
 import numpy as np
 
-# Intentamos importar la clase base Policy.
-# Si no existe (por ejemplo, al ejecutar localmente), definimos un stub mínimo.
+# El autograder del proyecto usa esta clase Policy; si no está disponible,
+# definimos una mínima para trabajar localmente.
 try:
     from connect4.policy import Policy
 except ImportError:
@@ -11,74 +25,63 @@ except ImportError:
         def mount(self): pass
         def act(self, s): raise NotImplementedError
 
-# Parámetros globales del MCTS
-SIMULATIONS = 500            # número de simulaciones MCTS
-EXPLORATION_C = 1.414        # constante de exploración UCB
-RANDOM_SEED = 911            # semilla para RNG reproducible
-
-# Tamaño del tablero estándar de Conecta-4
+# Dimensiones estándar de Conecta 4
 ROWS = 6
 COLS = 7
 
-# --------------------------------------------
-# Helpers (funciones utilitarias generales)
-# --------------------------------------------
+# Si se pone True, imprimirá diagnóstico detallado en cada turno
+DEBUG = False
+
+# ============================================================
+#   HELPERS DE JUEGO: MANEJO DE TABLERO Y MOVIMIENTOS
+# ============================================================
 
 def get_winner(board):
     """
-    Determina si hay un ganador en el tablero.
-    Revisa:
-        - horizontales
-        - verticales
-        - diagonales /
-        - diagonales \
+    Determina si existe un ganador en el tablero.
+    Revisa horizontales, verticales, diagonales / y \
     Retorna:
-        1  -> gana amarillo
-        -1 -> gana rojo
-        0  -> nadie ha ganado
+        1  -> ganó amarillo
+       -1  -> ganó rojo
+        0  -> nadie ha ganado aún
     """
     for r in range(ROWS):
         for c in range(COLS):
             p = board[r, c]
             if p == 0:
                 continue
-
             # Horizontal
             if c + 3 < COLS and all(board[r, c+i] == p for i in range(4)):
                 return int(p)
-
             # Vertical
             if r + 3 < ROWS and all(board[r+i, c] == p for i in range(4)):
                 return int(p)
-
-            # Diagonal principal \
+            # Diagonal ↘
             if r + 3 < ROWS and c + 3 < COLS and all(board[r+i, c+i] == p for i in range(4)):
                 return int(p)
-
-            # Diagonal secundaria /
+            # Diagonal ↙
             if r + 3 < ROWS and c - 3 >= 0 and all(board[r+i, c-i] == p for i in range(4)):
                 return int(p)
-
     return 0
 
 
 def is_col_free(board, col):
-    """Una columna está libre si su celda superior es 0 (vacía)."""
+    """Devuelve True si la columna tiene al menos una celda libre arriba."""
     return board[0, col] == 0
 
 
 def get_valid_moves(board):
-    """Lista de columnas donde todavía se puede jugar."""
+    """Lista de columnas donde se puede jugar."""
     return [c for c in range(COLS) if is_col_free(board, c)]
 
 
 def apply_move(board, col, player):
     """
-    Inserta una ficha 'player' (-1 o 1) en la columna dada.
-    Copia el tablero para no mutar el original.
+    Simula dejar caer una ficha en la columna col para 'player'.
+    Devuelve una copia del tablero actualizado.
     """
     nb = board.copy()
-    for r in range(ROWS - 1, -1, -1):
+    for r in range(ROWS - 1, -1, -1):  # buscar desde abajo
         if nb[r, col] == 0:
             nb[r, col] = player
             return nb
@@ -87,27 +90,24 @@ def apply_move(board, col, player):
 
 def current_player_from_board(board):
     """
-    Determina quién juega ahora:
-        -1 si hay igual número de fichas (le toca a rojo)
-         1 si hay más rojas que amarillas (le toca a amarillo)
+    Determina quién debe jugar ahora basándose en el número de fichas.
+    -1 = rojo, 1 = amarillo.
     """
     reds = int((board == -1).sum())
     yellows = int((board == 1).sum())
+    # Si ambos tienen igual número de fichas, es turno del rojo (-1)
     return -1 if reds == yellows else 1
 
 
-# --------------------------------------------
-# Threat detection (detección de amenazas)
-# --------------------------------------------
+# ============================================================
+#   DETECCIÓN DE AMENAZAS (victorias inmediatas, dobles, etc.)
+# ============================================================
 
-# Orden preferido de columnas: centro > adyacentes > extremos.
+# Orden que favorece columnas centrales al desempatar
 CENTER_ORDER = sorted(range(COLS), key=lambda c: abs(c - (COLS-1)/2))
 
-
 def immediate_winning_moves(board, player):
-    """
-    Retorna todos los movimientos que hacen ganar de inmediato al jugador.
-    """
+    """Columnas donde una jugada inmediata ocasiona victoria para 'player'."""
     wins = []
     for mv in get_valid_moves(board):
         nb = apply_move(board, mv, player)
@@ -117,14 +117,14 @@ def immediate_winning_moves(board, player):
 
 
 def count_immediate_wins(board, player):
-    """Cuenta cuántos movimientos ganan de inmediato."""
+    """Número de jugadas ganadoras inmediatas para 'player'."""
     return len(immediate_winning_moves(board, player))
 
 
 def creates_double_threat(board, mv, player):
     """
-    Evalúa si jugar 'mv' crea 2 formas distintas de ganar en el siguiente turno
-    (doble amenaza).
+    Devuelve True si al jugar mv, el jugador crea ≥2 victorias inmediatas en su turno.
+    Eso es un fork propio (doble amenaza).
     """
     nb = apply_move(board, mv, player)
     return count_immediate_wins(nb, player) >= 2
@@ -132,7 +132,8 @@ def creates_double_threat(board, mv, player):
 
 def gives_opponent_double(board, mv, player):
     """
-    Evalúa si jugar 'mv' permite que el oponente tenga una doble amenaza.
+    Devuelve True si al jugar mv, el oponente quedaría con ≥2 victorias inmediatas.
+    Es absolutamente malo.
     """
     opp = -player
     nb = apply_move(board, mv, player)
@@ -141,464 +142,377 @@ def gives_opponent_double(board, mv, player):
 
 def gives_opponent_any_immediate(board, mv, player):
     """
-    Evalúa si jugar 'mv' deja un movimiento ganador inmediato para el oponente.
+    Devuelve True si la jugada mv hace que el oponente gane de inmediato en su turno.
     """
     opp = -player
     nb = apply_move(board, mv, player)
     return len(immediate_winning_moves(nb, opp)) > 0
 
 
-def move_priority(board, player, mv):
+def get_required_blocks(board, player):
     """
-    Genera un puntaje heurístico para ordenar movimientos:
-        +1000 si gana de inmediato
-        +90   si bloquea victoria inmediata del oponente
-        +70   si crea doble propia
-        -200  si regala doble del oponente
-        -150  si regala victoria inmediata
-        + (cercanía al centro)
+    Columnas donde el oponente ganaría si NO bloqueamos ahora.
+    Es un conjunto (set) de bloqueos obligatorios.
     """
-    score = 0
+    opp = -player
+    return set(immediate_winning_moves(board, opp))
+
+
+# ============================================================
+#   DETECCIÓN DE FORKS DEL OPONENTE
+# ============================================================
+
+def opponent_fork_columns(board, opp):
+    """
+    Devuelve columnas donde el oponente, si juega AHORA,
+    crea un fork (≥2 victorias inmediatas para el próximo turno).
+    """
+    forks = set()
+    for c in range(COLS):
+        if not is_col_free(board, c):
+            continue
+        nb = apply_move(board, c, opp)
+        if count_immediate_wins(nb, opp) >= 2:
+            forks.add(c)
+    return forks
+
+
+def can_force_response_with_my_double(board, player):
+    """
+    Verifica si el jugador puede hacer un movimiento que OBLIGUE al oponente a responder,
+    típicamente mediante:
+        - victoria inmediata
+        - doble amenaza propia
+    Retorna:
+        (mv, tipo) con tipo = 'win' o 'double'
+        None si no existe.
+    """
+    valid = get_valid_moves(board)
+    for mv in valid:
+        nb = apply_move(board, mv, player)
+        # si gana, es forzado
+        if get_winner(nb) == player:
+            return mv, 'win'
+        # si crea fork propio, también fuerza una respuesta
+        if count_immediate_wins(nb, player) >= 2:
+            return mv, 'double'
+    return None
+
+
+# ============================================================
+#   HEURÍSTICA DE RANKING DE MOVIMIENTOS
+# ============================================================
+
+def move_priority(board, player, mv, required_blocks=None):
+    """
+    Devuelve un score heurístico para priorizar movimientos.
+    No aplica bonus si el movimiento es inseguro.
+    """
+    if required_blocks is None:
+        required_blocks = []
+
     nb = apply_move(board, mv, player)
-
-    # Jugada ganadora → prioridad máxima
-    if get_winner(nb) == player:
-        return 1000
-
     opp = -player
 
-    # Bloqueo inmediato del oponente
-    if mv in immediate_winning_moves(board, opp):
-        score += 90
+    # 1) victoria inmediata
+    if get_winner(nb) == player:
+        return 100000
 
-    # Doble amenaza propia
-    if creates_double_threat(board, mv, player):
-        score += 70
+    # 2) bloquear victoria inmediata
+    if mv in required_blocks:
+        return 90000
 
-    # Regala doble del oponente
-    if gives_opponent_double(board, mv, player):
-        score -= 200
-
-    # Regala victoria inmediata
+    # 3) movimientos catastróficos: dar victoria al oponente
     if gives_opponent_any_immediate(board, mv, player):
-        score -= 150
+        return -1000000
 
-    # Bonificación por cercanía al centro
+    # 4) dar fork al oponente
+    if gives_opponent_double(board, mv, player):
+        return -900000
+
+    # -------------------------------------------------------------------
+    #           Heurística posicional para movimientos "seguros"
+    # -------------------------------------------------------------------
+    score = 0
+
+    # A) si creo doble amenaza -> excelente
+    if creates_double_threat(board, mv, player):
+        score += 8000
+
+    # B) preferencia por el centro (las columnas centrales son más fuertes)
     center = (COLS - 1) / 2
     score += 10 - abs(mv - center)
+
+    # C) jugadas más bajas (más soporte estructural)
+    height = ROWS - 1
+    for r in range(ROWS):
+        if board[r, mv] != 0:
+            height = r - 1
+            break
+    score += (ROWS - 1 - height) * 0.5
+
+    # D) penalizar si permite amenazas del rival tras mover
+    score -= count_immediate_wins(nb, opp) * 50
 
     return score
 
 
-# --------------------------------------------
-# Depth-3 selective utilities (nuevo)
-# --------------------------------------------
+# ============================================================
+#   ANÁLISIS PROFUNDIDAD 4 SELECTIVO (defensa avanzada)
+# ============================================================
 
-def is_safe_depth3(board, mv, player):
+def is_safe_depth4_selective(board, mv, player):
     """
-    Evalúa si un movimiento es SEGURO a profundidad 3:
-        player juega mv
-        luego para *cada* respuesta del oponente:
-            - si el oponente gana inmediatamente → inseguro
-            - si el oponente crea doble amenaza → inseguro
-
-    Si ninguna respuesta del oponente es fatal, entonces mv es "depth3-safe".
+    Analiza secuencia player -> opp -> player -> opp,
+    pero solo explora ramas peligrosas donde el oponente puede generar forks.
+    Devuelve False si el movimiento es inseguro.
     """
     nb = apply_move(board, mv, player)
     opp = -player
 
+    # Si el oponente gana inmediatamente tras tu movimiento -> prohibido
+    if len(immediate_winning_moves(nb, opp)) > 0:
+        return False
+
+    # Revisar TODAS las respuestas razonables del oponente
     for opp_mv in get_valid_moves(nb):
         nb2 = apply_move(nb, opp_mv, opp)
 
-        # Oponente gana de inmediato
+        # Si el oponente gana con esa respuesta -> movimiento inseguro
         if get_winner(nb2) == opp:
             return False
 
-        # Oponente crea doble amenaza
+        # Si ya creó un fork -> ver si tú puedes defender
         if count_immediate_wins(nb2, opp) >= 2:
-            return False
+            can_reply = False
+            for my_mv in get_valid_moves(nb2):
+                nb3 = apply_move(nb2, my_mv, player)
+                if get_winner(nb3) == player:
+                    can_reply = True
+                    break
+                if count_immediate_wins(nb3, opp) == 0 and len(immediate_winning_moves(nb3, opp)) == 0:
+                    can_reply = True
+                    break
+            if not can_reply:
+                return False
+
+        # Comprobación adicional: oponente podría crear un fork EN SU SIGUIENTE turno
+        opp_future_forks = opponent_fork_columns(nb2, opp)
+        if opp_future_forks:
+            can_reply = False
+            for my_mv in get_valid_moves(nb2):
+                nb3 = apply_move(nb2, my_mv, player)
+                if not opponent_fork_columns(nb3, opp):
+                    can_reply = True
+                    break
+            if not can_reply:
+                return False
 
     return True
 
 
 def worst_opponent_wins_after_response(board, mv, player):
     """
-    Métrica para clasificar movimientos "menos malos".
-    Retorna:
-        (has_instant_loss, max_wins_after)
-
-        has_instant_loss = True si alguna respuesta del oponente gana al instante
-        max_wins_after  = el máximo número de jugadas ganadoras que obtiene
-                          el oponente después de su respuesta.
-
-    Esto se usa cuando no hay movimientos realmente seguros.
+    Para ordenar movimientos riesgoso cuando no hay opciones totalmente seguras.
+    Devuelve:
+        has_instant_loss (bool)   -> si el oponente puede ganar directamente tras mv
+        max_wins_after (int)      -> peor número de amenazas inmediatas del oponente
     """
     nb = apply_move(board, mv, player)
     opp = -player
     max_wins = 0
-    has_instant_loss = False
 
     for opp_mv in get_valid_moves(nb):
         nb2 = apply_move(nb, opp_mv, opp)
-
         if get_winner(nb2) == opp:
-            # pérdida inmediata → peor caso posible
             return True, 999
-
-        # contabilizamos cuántos wins inmediatos tendría el oponente
         max_wins = max(max_wins, count_immediate_wins(nb2, opp))
 
-    return has_instant_loss, max_wins
+    return False, max_wins
 
 
-# --------------------------------------------
-# MCTS Node
-# --------------------------------------------
+# ============================================================
+#   DEBUGGING (solo si DEBUG=True)
+# ============================================================
 
-class MCTSNode:
-    """
-    Nodo del árbol MCTS.
-    Guarda estado, estadísticas, hijos y jugadas no expandidas.
-    """
-    __slots__ = ("parent","children","move_from_parent","player_to_move",
-                 "visits","value","untried_moves","state")
+def debug_print_evals(board, player):
+    """Imprime diagnósticos detallados por movimiento."""
+    if not DEBUG:
+        return
+    
+    valid = get_valid_moves(board)
+    opp = -player
 
-    def __init__(self, state, player_to_move, move_from_parent=None):
-        self.parent = None
-        self.children = {}
-        self.move_from_parent = move_from_parent
-        self.player_to_move = player_to_move
-        self.visits = 0
-        self.value = 0.0
+    print("\n" + "="*60)
+    print("DEBUG EVALS")
+    print("="*60)
+    print(f"required_blocks: {sorted(list(get_required_blocks(board, player)))}")
+    print(f"opp_potential_forks: {sorted(list(opponent_fork_columns(board, opp)))}")
+    print("\nPor movimiento:")
 
-        # Ordenamos los movimientos no probados usando la heurística move_priority.
-        self.untried_moves = sorted(
-            get_valid_moves(state),
-            key=lambda c: -move_priority(state, player_to_move, c)
-        )
+    for mv in valid:
+        nb = apply_move(board, mv, player)
+        priority = move_priority(board, player, mv, get_required_blocks(board, player))
+        print(f"  Col {mv}:")
+        print(f"    move_priority={priority}")
+        print(f"    gives_opp_double={gives_opponent_double(board, mv, player)}")
+        print(f"    gives_opp_immediate={gives_opponent_any_immediate(board, mv, player)}")
+        print(f"    creates_double={creates_double_threat(board, mv, player)}")
+        print(f"    is_safe_depth4={is_safe_depth4_selective(board, mv, player)}")
 
-        self.state = state
-
-    def is_fully_expanded(self):
-        """Indica si el nodo expandió todos sus hijos posibles."""
-        return len(self.untried_moves) == 0
-
-    def best_child_ucb(self, c=EXPLORATION_C):
-        """
-        Escoge el hijo con mejor UCB (Upper Confidence Bound).
-        Balancea exploración vs explotación.
-        """
-        best = None
-        best_score = -1e9
-
-        for _, child in self.children.items():
-            if child.visits == 0:
-                score = float("inf")
-            else:
-                q = child.value / child.visits
-                score = q + c * math.sqrt(math.log(self.visits)/child.visits)
-
-            if score > best_score:
-                best_score = score
-                best = child
-
-        return best
-
-    def add_child(self, mv, state_after_move, next_player):
-        """
-        Agrega un nuevo nodo hijo tras aplicar un movimiento.
-        """
-        node = MCTSNode(state_after_move, next_player, move_from_parent=mv)
-        node.parent = self
-        self.children[mv] = node
-
-        if mv in self.untried_moves:
-            self.untried_moves.remove(mv)
-
-        return node
+    print("="*60 + "\n")
 
 
-# --------------------------------------------
-# MCTS principal
-# --------------------------------------------
-
-class MCTS:
-    """Implementación estándar de Monte Carlo Tree Search."""
-
-    def __init__(self, root_state, root_player, rng):
-        self.root = MCTSNode(root_state, root_player)
-        self.root_player = root_player
-        self.rng = rng
-
-    def search(self, simulations=SIMULATIONS):
-        """
-        Corre varias simulaciones:
-            selección → expansión → rollout → backpropagate
-        """
-
-        for _ in range(simulations):
-            node = self.root
-
-            # 1. Selección: buscamos nodo no completamente expandido
-            while node.is_fully_expanded() and node.children:
-                node = node.best_child_ucb()
-
-            # 2. Expansión
-            if node.untried_moves:
-                moves = node.untried_moves
-                # primera opción es normalmente la mejor heurística
-                if len(moves) > 1:
-                    if self.rng.random() < 0.9:
-                        mv = moves[0]
-                    else:
-                        mv = self.rng.choice(moves[:min(3,len(moves))])
-                else:
-                    mv = moves[0]
-
-                ns = apply_move(node.state, mv, node.player_to_move)
-                node = node.add_child(mv, ns, -node.player_to_move)
-
-            # 3. Rollout (simulación aleatoria guiada)
-            reward = self.rollout(node.state, node.player_to_move)
-
-            # 4. Backpropagation
-            self.backpropagate(node, reward)
-
-        # Elegimos el mejor hijo por número de visitas (y desempate por valor)
-        if not self.root.children:
-            return None
-
-        best_move, best_node = max(
-            self.root.children.items(),
-            key=lambda it: (it[1].visits, it[1].value / max(1,it[1].visits))
-        )
-
-        return best_move
-
-    def rollout(self, state, player_to_move):
-        """
-        Simulación rápida guiada por heurísticas simples:
-            - ganar inmediato
-            - bloquear inmediato
-            - doble amenaza
-            - evitar regalar victoria
-        """
-        board = state.copy()
-        cur = player_to_move
-
-        while True:
-            w = get_winner(board)
-            if w != 0:
-                return 1.0 if w == self.root_player else -1.0
-
-            valid = get_valid_moves(board)
-            if not valid:
-                return -0.1  # empate débil
-
-            # 1. Ganar inmediato si se puede
-            wins = immediate_winning_moves(board, cur)
-            if wins:
-                wins.sort(key=lambda m: abs(m - (COLS-1)/2))
-                board = apply_move(board, wins[0], cur)
-                cur = -cur
-                continue
-
-            # 2. Bloquear victoria inmediata del oponente
-            opp = -cur
-            opp_wins = immediate_winning_moves(board, opp)
-            if opp_wins:
-                candidate = None
-
-                # Bloqueo evitando regalar doble
-                for mv in opp_wins:
-                    if mv not in valid: continue
-                    nb = apply_move(board, mv, cur)
-                    if count_immediate_wins(nb, opp) == 0:
-                        candidate = mv
-                        break
-
-                # Si no hay bloqueo seguro, bloquea cualquiera
-                if candidate is None:
-                    for mv in opp_wins:
-                        if mv in valid:
-                            candidate = mv
-                            break
-
-                board = apply_move(board, candidate, cur)
-                cur = -cur
-                continue
-
-            # 3. Crear doble amenaza
-            double_moves = [mv for mv in valid if creates_double_threat(board, mv, cur)]
-            if double_moves:
-                double_moves.sort(key=lambda m: abs(m - (COLS-1)/2))
-                board = apply_move(board, double_moves[0], cur)
-                cur = -cur
-                continue
-
-            # 4. Jugar seguro si existe
-            safe = [mv for mv in valid if not gives_opponent_any_immediate(board, mv, cur)]
-            if safe:
-                safe.sort(key=lambda m: abs(m - (COLS-1)/2))
-                if len(safe)>=2 and self.rng.random()<0.2:
-                    mv = self.rng.choice(safe[:2])
-                else:
-                    mv = safe[0]
-                board = apply_move(board, mv, cur)
-                cur = -cur
-                continue
-
-            # 5. Caso general: preferir columnas centrales
-            order = CENTER_ORDER[:]
-            cand = [c for c in order if c in valid]
-            if cand:
-                mv = cand[0] if self.rng.random()<0.9 else self.rng.choice(cand)
-            else:
-                mv = self.rng.choice(valid)
-
-            board = apply_move(board, mv, cur)
-            cur = -cur
-
-    def backpropagate(self, node, reward):
-        """Propaga el resultado hacia arriba por el árbol."""
-        while node:
-            node.visits += 1
-            node.value  += reward
-            node = node.parent
-
-
-# --------------------------------------------
-# VictorIA Policy (ACT con bloqueo profundidad-2 + chequeo profundidad-3)
-# --------------------------------------------
+# ============================================================
+#   POLÍTICA PRINCIPAL VictorIA
+# ============================================================
 
 class VictorIA(Policy):
-    """
-    Política final:
-      - gana inmediato
-      - bloquea victoria inmediata (seguro)
-      - evita regalar doble o victoria
-      - chequeo selectivo profundidad-3
-      - heurísticas
-      - fallback a MCTS si todo falla
-    """
     def __init__(self):
-        self.rng = np.random.default_rng(RANDOM_SEED)
+        pass
 
-    def mount(self):
-        """Compatibilidad con framework."""
+    def mount(self, timeout=None):
+        """
+        El autograder envía un parámetro timeout.
+        No lo usamos, pero debemos aceptarlo.
+        """
+        self.timeout = timeout
         return None
 
     def act(self, s: np.ndarray) -> int:
-        """Decide la jugada óptima en el estado s."""
+        """
+        Dado el estado del tablero, devuelve la columna óptima.
+        """
         board = s.copy()
 
-        # Si la partida ya terminó o no hay movimientos válidos
+        # Si el juego está terminado o no hay movimientos válidos, jugar algo válido.
         if get_winner(board) != 0 or not any(board[0] == 0):
             valid = get_valid_moves(board)
             return int(valid[0]) if valid else 0
 
+        # Determinar jugador actual
         player = current_player_from_board(board)
-        valid_moves = get_valid_moves(board)
         opp = -player
+        valid_moves = get_valid_moves(board)
 
-        # ---------------------------
-        # 1. GANAR DE INMEDIATO
-        # ---------------------------
+        # Mostrar evaluaciones si DEBUG=True
+        debug_print_evals(board, player)
+
+        # Columnas que bloquean victoria inmediata del oponente
+        required_blocks = get_required_blocks(board, player)
+
+        # ====================================================
+        # 1. VICTORIA INMEDIATA
+        # ====================================================
         for mv in valid_moves:
             nb = apply_move(board, mv, player)
             if get_winner(nb) == player:
                 return int(mv)
 
-        # ---------------------------
-        # 2. BLOQUEO INMEDIATO (profundidad-2 seguro)
-        # ---------------------------
-        opp_immediate = immediate_winning_moves(board, opp)
-        if opp_immediate:
-            safe_blocks = []
-            risky_blocks = []
+        # ====================================================
+        # 2. BLOQUEO DE FORKS DEL OPONENTE
+        # ====================================================
+        opp_potential_forks = opponent_fork_columns(board, opp)
 
-            for mv in opp_immediate:
-                if mv not in valid_moves:
-                    continue
+        if opp_potential_forks:
+            # (A) Bloqueo directo del fork si es posible
+            valid_fork_blocks = [c for c in valid_moves if c in opp_potential_forks]
+            if valid_fork_blocks:
+                # Preferir el bloqueo más central
+                valid_fork_blocks.sort(key=lambda c: abs(c - (COLS-1)/2))
+                return int(valid_fork_blocks[0])
+
+            # (B) Si no puedo bloquear, intentar FORZAR respuesta con una doble propia
+            forcing = can_force_response_with_my_double(board, player)
+            if forcing is not None:
+                mv_force, typ = forcing
+                return int(mv_force)
+
+            # (C) Minimizar forks futuros: elegir el movimiento que reduzca la capacidad del oponente
+            worst_scores = []
+            for mv in valid_moves:
                 nb = apply_move(board, mv, player)
-                wins_after = count_immediate_wins(nb, opp)
+                max_future_forks = 0
+                for opp_mv in get_valid_moves(nb):
+                    nb2 = apply_move(nb, opp_mv, opp)
+                    max_future_forks = max(max_future_forks,
+                                           len(opponent_fork_columns(nb2, opp)))
+                worst_scores.append((max_future_forks, abs(mv - (COLS-1)/2), mv))
 
-                if wins_after == 0:
-                    safe_blocks.append(mv)
-                else:
-                    risky_blocks.append((mv, wins_after))
+            worst_scores.sort(key=lambda t: (t[0], t[1]))
+            return int(worst_scores[0][2])
 
-            if safe_blocks:
-                safe_blocks.sort(key=lambda m: abs(m - (COLS-1)/2))
-                return int(safe_blocks[0])
+        # ====================================================
+        # 3. BLOQUEOS REQUERIDOS (victoria inmediata del rival)
+        # ====================================================
+        if required_blocks:
+            possible = [mv for mv in valid_moves if mv in required_blocks]
+            if possible:
+                # A) Priorizar bloqueos seguros que no den victoria al oponente
+                safe_blocks = []
+                for mv in possible:
+                    nb = apply_move(board, mv, player)
+                    if len(immediate_winning_moves(nb, opp)) == 0 and count_immediate_wins(nb, opp) == 0:
+                        safe_blocks.append(mv)
 
-            if risky_blocks:
-                risky_blocks.sort(key=lambda t: (t[1], abs(t[0] - (COLS-1)/2)))
-                return int(risky_blocks[0][0])
+                if safe_blocks:
+                    safe_blocks.sort(key=lambda m: abs(m - (COLS-1)/2))
+                    return int(safe_blocks[0])
 
-        # ---------------------------
-        # 3. FILTRO: evitar regalar doble o regalo inmediato
-        # ---------------------------
-        safe = [
-            mv for mv in valid_moves
-            if not gives_opponent_double(board, mv, player)
-            and not gives_opponent_any_immediate(board, mv, player)
-        ]
+                # B) Si no hay bloqueos perfectos, tomar el menos malo
+                possible.sort(key=lambda m: (
+                    count_immediate_wins(apply_move(board, m, player), opp),
+                    abs(m - (COLS-1)/2)
+                ))
+                return int(possible[0])
 
-        # ---------------------------
-        # 4. CHEQUEO PROFUNDIDAD-3
-        # ---------------------------
+        # ====================================================
+        # 4. FILTRAR JUGADAS PELIGROSAS (dan victoria o doble al rival)
+        # ====================================================
+        safe = []
+        for mv in valid_moves:
+            nb = apply_move(board, mv, player)
+            if gives_opponent_any_immediate(board, mv, player):  # da victoria inmediata
+                continue
+            if gives_opponent_double(board, mv, player):         # da fork
+                continue
+            safe.append(mv)
+
+        # ====================================================
+        # 5. ANÁLISIS DEPTH-4 ENTRE LOS "SAFE"
+        # ====================================================
         candidates = safe if safe else valid_moves
-        depth3_safe = [mv for mv in candidates if is_safe_depth3(board, mv, player)]
+        depth4_safe = [mv for mv in candidates if is_safe_depth4_selective(board, mv, player)]
 
-        if depth3_safe:
-            # Preferir movimientos que creen doble propia
-            my_doubles = [mv for mv in depth3_safe if creates_double_threat(board, mv, player)]
+        if depth4_safe:
+            # A) preferir los que crean forks propios
+            my_doubles = [mv for mv in depth4_safe if creates_double_threat(board, mv, player)]
             if my_doubles:
-                my_doubles.sort(key=lambda m: abs(m - (COLS-1)/2))
+                my_doubles.sort(key=lambda m: -move_priority(board, player, m, required_blocks))
                 return int(my_doubles[0])
 
-            # Orden heurístico general
-            depth3_safe.sort(key=lambda m: -move_priority(board, player, m))
-            return int(depth3_safe[0])
+            # B) si no hay forks propios, ordenar por move_priority
+            depth4_safe.sort(key=lambda m: -move_priority(board, player, m, required_blocks))
+            return int(depth4_safe[0])
 
-        # ---------------------------
-        # 5. No hay depth3-safe, pero sí "safe" (profundidad-2)
-        #    Elegir el menos malo
-        # ---------------------------
+        # ====================================================
+        # 6. SI NO HAY depth4_safe PERO SÍ safe -> elegir el menos riesgoso
+        # ====================================================
         if safe:
             ranked = []
             for mv in safe:
                 instant_loss, max_wins = worst_opponent_wins_after_response(board, mv, player)
                 ranked.append((instant_loss, max_wins, abs(mv - (COLS-1)/2), mv))
-
             ranked.sort(key=lambda t: (t[0], t[1], t[2]))
             return int(ranked[0][3])
 
-        # ---------------------------
-        # 6. No hay movimientos seguros → minimizar daño global
-        # ---------------------------
+        # ====================================================
+        # 7. ÚLTIMO RECURSO: usar move_priority incluso si no son seguros
+        # ====================================================
         scored_all = []
         for mv in valid_moves:
-            instant_loss, max_wins = worst_opponent_wins_after_response(board, mv, player)
-            scored_all.append((instant_loss, max_wins,
-                               -move_priority(board, player, mv),
-                               abs(mv - (COLS-1)/2), mv))
+            priority = move_priority(board, player, mv, required_blocks)
+            scored_all.append((-priority, abs(mv - (COLS-1)/2), mv))
 
-        scored_all.sort(key=lambda t: (t[0], t[1], t[2], t[3]))
-        candidate_mv = scored_all[0][4] if scored_all else None
-
-        if candidate_mv is not None:
-            return int(candidate_mv)
-
-        # ---------------------------
-        # 7. Fallback final → MCTS
-        # ---------------------------
-        mcts = MCTS(board, player, self.rng)
-        bm = mcts.search(simulations=SIMULATIONS)
-
-        if bm is None:
-            scored = sorted(valid_moves, key=lambda m: -move_priority(board, player, m))
-            return int(scored[0])
-
-        return int(bm)
+        scored_all.sort()
+        return int(scored_all[0][2])
