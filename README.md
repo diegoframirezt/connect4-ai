@@ -1,16 +1,24 @@
 # VictorIA: Conecta 4 contra seis generaciones de IA
 
-**[Jugar en el navegador](https://diegoframirezt.github.io/connect4-ai/)**
+**[Jugar en el navegador](https://victoria-connect4.vercel.app)**
 
-![Partida contra el Oráculo, con la evaluación de cada columna sobre el tablero](docs/screenshot.jpg)
+![Partida contra Minimax con las pistas del Oráculo: solo una columna gana, y se ve dentro del tablero](docs/screenshot.jpg)
 
-Empezó como un proyecto de clase de inteligencia artificial: un agente de Conecta 4 en Python que pasó por cinco versiones, de un Monte Carlo Tree Search básico a un sistema experto táctico. Este repositorio lo convierte en un sitio donde cualquiera puede jugar contra cada versión, verlas enfrentarse entre sí y ver en vivo cómo evalúa cada columna. Además, en el camino:
+Empezó como un proyecto de clase de inteligencia artificial: un agente de Conecta 4 en Python que pasó por cinco versiones, de un Monte Carlo Tree Search básico a un sistema experto táctico. Este repositorio lo convierte en un sitio donde cualquiera puede:
+
+- **jugar contra cada versión** y ver en vivo cómo evalúa cada columna: cuántas posiciones revisa, qué tan lejos ve y qué línea espera;
+- **pedir pistas al Oráculo**, que marca qué columnas ganan, empatan o pierden y en cuántas jugadas;
+- **revisar la partida al terminar**: el Oráculo señala cada jugada que empeoró el resultado, tuya o de la IA;
+- **ponerlas a jugar entre ellas** en la Arena, en partidas sueltas o seguidas;
+- **ver el torneo completo** en el Laboratorio.
+
+Además, en el camino:
 
 - **corrige dos bugs del código original** que no se notaban jugando a mano, y mide cuánto costaban;
 - **termina la V5**, que el equipo diseñó y no alcanzó a hacer funcionar;
 - **agrega dos motores nuevos**: Minimax con alfa-beta y un **solver exacto** que juega perfecto.
 
-Todo corre en el navegador, en Web Workers, sin servidor.
+Todo corre en el navegador, en Web Workers, sin servidor. El sitio se despliega en Vercel con cada cambio en `main`, y GitHub Actions corre las pruebas.
 
 ## Los rivales
 
