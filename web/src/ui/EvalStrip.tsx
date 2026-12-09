@@ -1,60 +1,49 @@
 import { motion } from 'motion/react'
 import type { ColumnEval } from '../engine/types'
+import { evalLabel, evalTone } from './engines'
 import { BOARD_PAD_PCT } from './layout'
-import { TAG_LABEL, formatOutcome } from './engines'
+import { springs } from './motion'
 
-const GOOD_TAGS = new Set(['win', 'block', 'fork', 'block-fork', 'safe'])
-
-function tone(ev: ColumnEval): 'win' | 'draw' | 'loss' {
-  if (ev.outcome) return ev.outcome.type
-  if (ev.tag) return GOOD_TAGS.has(ev.tag) ? 'win' : 'loss'
-  if (ev.value === null) return 'draw'
-  return ev.value > 0.35 ? 'win' : ev.value < -0.35 ? 'loss' : 'draw'
-}
-
-const TONE_BG = { win: 'bg-win', draw: 'bg-draw', loss: 'bg-loss' }
+const TONE_BG = { win: 'from-win/90 to-win/40', draw: 'from-draw/80 to-draw/30', loss: 'from-loss/85 to-loss/35' }
 const TONE_TEXT = { win: 'text-win', draw: 'text-draw', loss: 'text-loss' }
 
-function label(ev: ColumnEval): string {
-  const o = formatOutcome(ev.outcome, true)
-  if (o) return o
-  if (ev.tag) return TAG_LABEL[ev.tag]
-  if (ev.value === null) return '—'
-  if (ev.share !== undefined) return `${Math.round(((ev.value + 1) / 2) * 100)}%`
-  if (ev.raw !== undefined) return ev.raw > 0 ? `+${ev.raw}` : String(ev.raw)
-  return ev.value.toFixed(2)
-}
-
-export function EvalStrip({ columns, best, dim }: { columns: (ColumnEval | null)[]; best?: number; dim?: boolean }) {
+/**
+ * Siete barras alineadas con las columnas del tablero: lo que el motor piensa de cada jugada.
+ * Sin datos, muestra el número de cada columna (las teclas 1 a 7).
+ */
+export function EvalStrip({ columns, best, dim }: { columns: (ColumnEval | null)[] | null; best?: number; dim?: boolean }) {
   return (
-    <div
-      className={`grid grid-cols-7 gap-0 transition-opacity duration-300 ${dim ? 'opacity-45' : ''}`}
-      style={{ paddingInline: `${BOARD_PAD_PCT}%` }}
-      aria-hidden="true"
-    >
-      {columns.map((ev, c) => {
-        const t = ev ? tone(ev) : 'draw'
-        const h = ev && ev.value !== null ? Math.max(0.04, (ev.value + 1) / 2) : 0
+    <div className={`grid grid-cols-7 transition-opacity duration-300 ${dim ? 'opacity-40' : ''}`} style={{ paddingInline: `${BOARD_PAD_PCT}%` }} aria-hidden="true">
+      {Array.from({ length: 7 }, (_, c) => {
+        const ev = columns?.[c] ?? null
+        const t = ev ? evalTone(ev) : 'draw'
+        const h = ev && ev.value !== null ? Math.max(0.06, (ev.value + 1) / 2) : 0
         const isBest = best === c && !!ev
         return (
-          <div key={c} className="flex flex-col items-center gap-1.5 px-[14%]">
-            <div className="relative h-16 w-full overflow-hidden rounded-t-md rounded-b-sm bg-white/[0.04] sm:h-20">
+          <div key={c} className="flex flex-col items-center gap-1.5 px-[16%]">
+            <div className="relative h-12 w-full overflow-hidden rounded-[7px] bg-white/[0.035] ring-1 ring-white/[0.04] ring-inset sm:h-16">
               {ev && (
                 <motion.div
-                  className={`absolute inset-x-0 bottom-0 rounded-t-md ${TONE_BG[t]} ${isBest ? 'opacity-100' : 'opacity-60'}`}
-                  initial={false}
-                  animate={{ height: `${h * 100}%` }}
-                  transition={{ type: 'spring', stiffness: 260, damping: 30 }}
+                  className={`absolute inset-x-0 bottom-0 origin-bottom rounded-[7px] bg-gradient-to-b ${TONE_BG[t]} ${isBest ? '' : 'opacity-55'}`}
+                  style={{ height: '100%' }}
+                  initial={{ scaleY: 0 }}
+                  animate={{ scaleY: h }}
+                  transition={springs.bar}
                 />
               )}
               {ev?.share !== undefined && (
-                <div className="absolute inset-x-0 top-0 h-1 bg-paper/70" style={{ width: `${Math.min(100, ev.share * 100)}%` }} title="Fracción de simulaciones" />
+                <div
+                  className="absolute inset-x-0 top-0 h-[3px] origin-left bg-paper/70"
+                  style={{ transform: `scaleX(${Math.min(1, ev.share)})` }}
+                  title="Fracción de simulaciones"
+                />
               )}
+              {isBest && <span className="absolute inset-0 rounded-[7px] ring-2 ring-paper/70 ring-inset" />}
             </div>
             <span
-              className={`tabular text-center text-[10px] leading-tight sm:text-xs ${ev ? TONE_TEXT[t] : 'text-haze'} ${isBest ? 'font-semibold' : ''}`}
+              className={`tabular min-h-[2.5em] text-center text-[10px] leading-tight text-balance sm:text-xs ${ev ? TONE_TEXT[t] : 'text-haze'} ${isBest ? 'font-semibold' : ''}`}
             >
-              {ev ? label(ev) : ''}
+              {ev ? evalLabel(ev) : c + 1}
             </span>
           </div>
         )

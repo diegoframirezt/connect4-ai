@@ -1,4 +1,5 @@
-const REPO = 'https://github.com/diegoframirezt/connect4-ai'
+import { REPO_URL as REPO } from './links'
+import { PageHeader } from './PageHeader'
 
 interface Step {
   tag: string
@@ -67,70 +68,73 @@ const FACTS = [
 
 export function AboutPage() {
   return (
-    <div className="mx-auto max-w-[1320px] px-4 pb-20 sm:px-6">
-      <div className="grid gap-14 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
-        <ol className="relative space-y-10 border-l border-white/10 pl-8">
-          {STEPS.map((s) => (
-            <li key={s.title} className="relative">
-              <span
-                className={`absolute top-0.5 -left-[46px] grid size-7 place-items-center rounded-full font-display text-[10px] font-semibold ${
-                  s.tag === 'Nuevo' ? 'bg-amber text-ink' : 'bg-red text-white'
-                }`}
-                aria-hidden="true"
-              >
-                {s.tag === 'Nuevo' ? '+' : s.tag}
-              </span>
-              <h2 className="font-display text-lg font-medium">
-                <span className="sr-only">{s.tag}: </span>
-                {s.title}
-              </h2>
-              <p className="mt-2 max-w-[68ch] leading-relaxed text-paper/90">{s.what}</p>
-              <p className="mt-2 max-w-[68ch] leading-relaxed text-mist">{s.now}</p>
-              {s.file && (
-                <a className="mt-2 inline-block text-sm text-mist underline decoration-white/25 underline-offset-4 hover:text-paper" href={`${REPO}/blob/main/${s.file}`}>
-                  Ver el código original en Python
-                </a>
-              )}
-            </li>
-          ))}
-        </ol>
-
-        <aside className="space-y-10">
-          <dl className="space-y-6">
-            {FACTS.map(([n, label]) => (
-              <div key={n}>
-                <dt className="tabular font-display text-4xl font-semibold tracking-tight">{n}</dt>
-                <dd className="mt-1 max-w-[34ch] text-sm text-mist">{label}</dd>
-              </div>
+    <>
+      <PageHeader title="De un proyecto de clase a jugar perfecto" sub="Qué hace cada algoritmo, qué falló en la primera versión y qué se mejoró." />
+      <div className="mx-auto max-w-[1400px] px-4 pb-20 sm:px-6">
+        <div className="grid gap-14 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
+          <ol className="relative space-y-10 border-l border-white/10 pl-8">
+            {STEPS.map((s) => (
+              <li key={s.title} className="relative">
+                <span
+                  className={`absolute top-0.5 -left-[46px] grid size-7 place-items-center rounded-full font-display text-[10px] font-semibold ${
+                    s.tag === 'Nuevo' ? 'bg-amber text-ink' : 'bg-red text-white'
+                  }`}
+                  aria-hidden="true"
+                >
+                  {s.tag === 'Nuevo' ? '+' : s.tag}
+                </span>
+                <h2 className="font-display text-lg font-medium">
+                  <span className="sr-only">{s.tag}: </span>
+                  {s.title}
+                </h2>
+                <p className="mt-2 max-w-[68ch] leading-relaxed text-paper/90">{s.what}</p>
+                <p className="mt-2 max-w-[68ch] leading-relaxed text-mist">{s.now}</p>
+                {s.file && (
+                  <a className="mt-2 inline-block text-sm text-mist underline decoration-white/25 underline-offset-4 hover:text-paper" href={`${REPO}/blob/main/${s.file}`}>
+                    Ver el código original en Python
+                  </a>
+                )}
+              </li>
             ))}
-          </dl>
+          </ol>
 
-          <section className="rounded-2xl border border-white/8 p-6">
-            <h2 className="font-display text-base font-medium">Equipo</h2>
-            <p className="mt-2 text-sm leading-relaxed text-mist">
-              Las versiones V0 a V5 en Python, el informe y la interfaz en Pygame son de un proyecto de clase hecho por Andrey Conejo, Juan José Rodríguez y Diego Ramírez. La
-              reescritura en TypeScript, Minimax, el Oráculo, el libro de aperturas y este sitio son de Diego Ramírez.
-            </p>
-            <ul className="mt-4 space-y-1.5 text-sm">
-              <li>
-                <a className="underline decoration-white/25 underline-offset-4 hover:decoration-paper" href={`${REPO}/blob/main/research/entrega.ipynb`}>
-                  Informe original (notebook)
-                </a>
-              </li>
-              <li>
-                <a className="underline decoration-white/25 underline-offset-4 hover:decoration-paper" href={`${REPO}/tree/main/research/python`}>
-                  Código original en Python
-                </a>
-              </li>
-              <li>
-                <a className="underline decoration-white/25 underline-offset-4 hover:decoration-paper" href="https://blog.gamesolver.org/solving-connect-four/01-introduction/">
-                  Pascal Pons, “Solving Connect 4”, base técnica del solver
-                </a>
-              </li>
-            </ul>
-          </section>
-        </aside>
+          <aside className="space-y-10">
+            <dl className="space-y-6">
+              {FACTS.map(([n, label]) => (
+                <div key={n}>
+                  <dt className="tabular font-display text-4xl font-semibold tracking-tight">{n}</dt>
+                  <dd className="mt-1 max-w-[34ch] text-sm text-mist">{label}</dd>
+                </div>
+              ))}
+            </dl>
+
+            <section className="surface p-6">
+              <h2 className="font-display text-base font-medium">Equipo</h2>
+              <p className="mt-2 text-sm leading-relaxed text-mist">
+                Las versiones V0 a V5 en Python, el informe y la interfaz en Pygame son de un proyecto de clase hecho por Andrey Conejo, Juan José Rodríguez y Diego Ramírez. La
+                reescritura en TypeScript, Minimax, el Oráculo, el libro de aperturas y este sitio son de Diego Ramírez.
+              </p>
+              <ul className="mt-4 space-y-1.5 text-sm">
+                <li>
+                  <a className="underline decoration-white/25 underline-offset-4 hover:decoration-paper" href={`${REPO}/blob/main/research/entrega.ipynb`}>
+                    Informe original (notebook)
+                  </a>
+                </li>
+                <li>
+                  <a className="underline decoration-white/25 underline-offset-4 hover:decoration-paper" href={`${REPO}/tree/main/research/python`}>
+                    Código original en Python
+                  </a>
+                </li>
+                <li>
+                  <a className="underline decoration-white/25 underline-offset-4 hover:decoration-paper" href="https://blog.gamesolver.org/solving-connect-four/01-introduction/">
+                    Pascal Pons, “Solving Connect 4”, base técnica del solver
+                  </a>
+                </li>
+              </ul>
+            </section>
+          </aside>
+        </div>
       </div>
-    </div>
+    </>
   )
 }

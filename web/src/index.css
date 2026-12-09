@@ -3,13 +3,14 @@
 @import '@fontsource-variable/figtree';
 
 @theme {
-  --color-ink: #0e1430;
-  --color-ink-2: #151d42;
-  --color-ink-3: #1f2857;
-  --color-board: #1c2c8c;
-  --color-board-edge: #2a3db0;
+  --color-ink: #0c1130;
+  --color-ink-2: #131a40;
+  --color-ink-3: #1d2656;
+  --color-ink-4: #283372;
+  --color-board: #1f33b0;
+  --color-board-edge: #2f47d6;
   --color-paper: #eef0fa;
-  --color-mist: #8d96c2;
+  --color-mist: #959ec8;
   --color-haze: #5a6394;
   --color-red: #f2493d;
   --color-amber: #f7b928;
@@ -19,6 +20,9 @@
 
   --font-display: 'Unbounded Variable', system-ui, sans-serif;
   --font-sans: 'Figtree Variable', system-ui, sans-serif;
+
+  --shadow-raised: 0 1px 0 0 rgb(255 255 255 / 0.05) inset, 0 12px 32px -12px rgb(3 6 24 / 0.7);
+  --shadow-board: 0 2px 0 0 rgb(255 255 255 / 0.18) inset, 0 -6px 0 0 rgb(8 14 70 / 0.45) inset, 0 40px 80px -30px rgb(10 20 110 / 0.75);
 }
 
 :root {
@@ -29,6 +33,7 @@
   font-size: 16px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -36,18 +41,39 @@ body {
   margin: 0;
   min-height: 100dvh;
   background:
-    radial-gradient(1200px 600px at 50% -200px, #1b2a7a55, transparent 70%),
+    radial-gradient(900px 520px at 50% -160px, rgb(47 71 214 / 0.28), transparent 70%),
+    radial-gradient(700px 500px at 100% 0%, rgb(247 185 40 / 0.05), transparent 70%),
     var(--color-ink);
+  background-attachment: fixed;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+p,
+li,
+dd {
+  text-wrap: pretty;
 }
 
 .tabular {
   font-variant-numeric: tabular-nums;
 }
 
+/* superficies: un solo nivel de tarjeta, sin tarjetas dentro de tarjetas */
+.surface {
+  background: rgb(19 26 64 / 0.72);
+  border: 1px solid rgb(255 255 255 / 0.07);
+  box-shadow: var(--shadow-raised);
+  border-radius: 20px;
+}
+
 :focus-visible {
   outline: 2px solid var(--color-amber);
   outline-offset: 3px;
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 button {
@@ -56,6 +82,13 @@ button {
 }
 button:disabled {
   cursor: not-allowed;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

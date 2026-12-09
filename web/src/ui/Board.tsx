@@ -2,45 +2,58 @@ import { motion, useReducedMotion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { HEIGHT, WIDTH } from '../engine/bitboard'
 import type { Grid } from './game'
-import { BOARD_PAD, BOARD_PAD_PCT, CELL } from './layout'
+import { BOARD_PAD, BOARD_PAD_PCT, BOARD_TOP, CELL } from './layout'
+import { motionTokens } from './motion'
 
 const S = CELL
 const PAD = BOARD_PAD
-const HOLE = 41
-const DISC = 39
-const TOP = 96 // zona para la ficha "fantasma" encima del tablero
+const TOP = BOARD_TOP
+const HOLE = 40
+const DISC = 38.5
+const R = 26 // radio de las esquinas del tablero
 
 const cx = (c: number) => c * S + S / 2
 const cy = (r: number) => (HEIGHT - 1 - r) * S + S / 2
 
-function Disc({ player, r, c, last, win, animate }: { player: number; r: number; c: number; last: boolean; win: boolean; animate: boolean }) {
+export type Tone = 'win' | 'draw' | 'loss'
+const TONE_FILL: Record<Tone, string> = { win: '#45e0a8', draw: '#a3abd6', loss: '#ff6b8b' }
+
+function Disc({ player, r, c, last, dim, animate }: { player: number; r: number; c: number; last: boolean; dim: boolean; animate: boolean }) {
   const reduce = useReducedMotion()
-  const dist = cy(r) + TOP - 20
-  const fill = player === 1 ? 'url(#disc-red)' : 'url(#disc-amber)'
+  const dist = cy(r) + TOP - 10
+  const red = player === 1
   return (
     <motion.g
       initial={animate && !reduce ? { y: -dist } : false}
-      animate={{ y: [null, 0, -Math.min(18, dist * 0.04), 0] }}
-      transition={{ duration: 0.26 + Math.sqrt(dist) * 0.012, times: [0, 0.68, 0.84, 1], ease: ['easeIn', 'easeOut', 'easeIn'] }}
+      animate={{ y: [null, 0, -Math.min(16, dist * 0.035), 0], opacity: dim ? 0.38 : 1 }}
+      transition={{
+        y: { duration: 0.24 + Math.sqrt(dist) * 0.012, times: [0, 0.7, 0.85, 1], ease: ['easeIn', 'easeOut', 'easeIn'] },
+        opacity: { duration: motionTokens.duration.slow, delay: dim ? 0.5 : 0 },
+      }}
     >
-      <circle cx={cx(c)} cy={cy(r)} r={DISC} fill={fill} />
-      <circle cx={cx(c)} cy={cy(r)} r={DISC - 9} fill="none" stroke={player === 1 ? '#c0302a' : '#d49516'} strokeWidth={3} opacity={0.55} />
-      {last && !win && <circle cx={cx(c)} cy={cy(r)} r={6} fill="#0e1430" opacity={0.55} />}
+      <circle cx={cx(c)} cy={cy(r)} r={DISC} fill={red ? 'url(#disc-red)' : 'url(#disc-amber)'} />
+      <circle cx={cx(c)} cy={cy(r)} r={DISC - 8.5} fill="none" stroke={red ? '#b72a20' : '#c98a0c'} strokeWidth={3} opacity={0.5} />
+      <circle cx={cx(c)} cy={cy(r)} r={DISC - 10} fill="none" stroke="#fff" strokeWidth={1.5} opacity={0.18} strokeDasharray="0 4 60 200" />
+      {last && <circle cx={cx(c)} cy={cy(r)} r={5.5} fill="#0c1130" opacity={0.5} />}
     </motion.g>
   )
 }
 
 export interface BoardProps {
   grid: Grid
+  heights: number[]
   lastMove: [number, number] | null
   line: [number, number][] | null
-  /** Jugador (1 o 2) cuya ficha se previsualiza al pasar el mouse; null = sin interacción. */
+  /** Jugador (1 o 2) cuya ficha se previsualiza; null = sin interacción. */
   interactive: 1 | 2 | null
   onPlay?: (col: number) => void
-  heights: number[]
+  /** Tinte por columna: la evaluación proyectada dentro de los agujeros vacíos. */
+  tint?: (Tone | null)[] | null
+  /** Celda resaltada (revisión de la partida). */
+  mark?: { r: number; c: number; tone: Tone } | null
 }
 
-export function Board({ grid, lastMove, line, interactive, onPlay, heights }: BoardProps) {
+export function Board({ grid, heights, lastMove, line, interactive, onPlay, tint, mark }: BoardProps) {
   const [hover, setHover] = useState<number | null>(null)
   const reduce = useReducedMotion()
 
@@ -48,7 +61,7 @@ export function Board({ grid, lastMove, line, interactive, onPlay, heights }: Bo
   useEffect(() => {
     if (!interactive || !onPlay) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.metaKey || e.ctrlKey || e.altKey) return
       const n = Number(e.key)
       if (n >= 1 && n <= WIDTH && heights[n - 1] < HEIGHT) onPlay(n - 1)
     }
@@ -56,31 +69,45 @@ export function Board({ grid, lastMove, line, interactive, onPlay, heights }: Bo
     return () => window.removeEventListener('keydown', onKey)
   }, [interactive, onPlay, heights])
 
-  const winSet = new Set(line?.map(([r, c]) => `${r}-${c}`))
+  const winSet = line ? new Set(line.map(([r, c]) => `${r}-${c}`)) : null
   const sortedLine = line?.slice().sort((a, b) => a[1] - b[1] || a[0] - b[0])
   const W = WIDTH * S + PAD * 2
   const H = HEIGHT * S + PAD * 2
+  const canHover = interactive && hover !== null && heights[hover] < HEIGHT
 
   return (
     <div className="relative w-full select-none">
-      <svg viewBox={`${-PAD} ${-PAD - TOP} ${W} ${H + TOP}`} className="block w-full" role="img" aria-label="Tablero de Conecta 4">
+      <svg viewBox={`${-PAD} ${-PAD - TOP} ${W} ${H + TOP}`} className="block w-full overflow-visible" role="img" aria-label="Tablero de Conecta 4">
         <defs>
-          <radialGradient id="disc-red" cx="38%" cy="32%" r="75%">
-            <stop offset="0%" stopColor="#ff8a7a" />
-            <stop offset="45%" stopColor="#f2493d" />
-            <stop offset="100%" stopColor="#b8261d" />
+          <radialGradient id="disc-red" cx="36%" cy="30%" r="78%">
+            <stop offset="0%" stopColor="#ff9a8c" />
+            <stop offset="42%" stopColor="#f2493d" />
+            <stop offset="100%" stopColor="#a8221a" />
           </radialGradient>
-          <radialGradient id="disc-amber" cx="38%" cy="32%" r="75%">
-            <stop offset="0%" stopColor="#ffe08a" />
-            <stop offset="45%" stopColor="#f7b928" />
-            <stop offset="100%" stopColor="#c98a0c" />
+          <radialGradient id="disc-amber" cx="36%" cy="30%" r="78%">
+            <stop offset="0%" stopColor="#ffe7a1" />
+            <stop offset="42%" stopColor="#f7b928" />
+            <stop offset="100%" stopColor="#b97c08" />
           </radialGradient>
-          <linearGradient id="board-face" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#2a3db0" />
-            <stop offset="100%" stopColor="#1a2780" />
+          <linearGradient id="board-face" x1="0" y1="0" x2="0.35" y2="1">
+            <stop offset="0%" stopColor="#3550e0" />
+            <stop offset="55%" stopColor="#2238bb" />
+            <stop offset="100%" stopColor="#18288f" />
+          </linearGradient>
+          <radialGradient id="hole" cx="50%" cy="30%" r="70%">
+            <stop offset="0%" stopColor="#0a0f2c" />
+            <stop offset="100%" stopColor="#141c48" />
+          </radialGradient>
+          <linearGradient id="hole-rim" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#060a2a" stopOpacity="0.85" />
+            <stop offset="100%" stopColor="#7d93ff" stopOpacity="0.55" />
+          </linearGradient>
+          <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#8fa2ff" stopOpacity="0.7" />
+            <stop offset="40%" stopColor="#8fa2ff" stopOpacity="0" />
           </linearGradient>
           <mask id="holes">
-            <rect x={-PAD} y={-PAD} width={W} height={H} rx={22} fill="white" />
+            <rect x={-PAD} y={-PAD} width={W} height={H} rx={R} fill="white" />
             {Array.from({ length: WIDTH * HEIGHT }, (_, i) => (
               <circle key={i} cx={cx(i % WIDTH)} cy={cy(Math.floor(i / WIDTH))} r={HOLE} fill="black" />
             ))}
@@ -91,14 +118,31 @@ export function Board({ grid, lastMove, line, interactive, onPlay, heights }: Bo
         </defs>
 
         {/* fondo de los agujeros */}
-        <rect x={-PAD} y={-PAD} width={W} height={H} rx={22} fill="#0b1029" />
+        {Array.from({ length: WIDTH * HEIGHT }, (_, i) => (
+          <circle key={i} cx={cx(i % WIDTH)} cy={cy(Math.floor(i / WIDTH))} r={HOLE + 1} fill="url(#hole)" />
+        ))}
 
-        {/* columna resaltada */}
-        {interactive && hover !== null && heights[hover] < HEIGHT && (
-          <rect x={hover * S + 4} y={0} width={S - 8} height={HEIGHT * S} rx={40} fill="#ffffff" opacity={0.05} />
+        {/* evaluación proyectada en cada columna */}
+        {tint?.map((t, c) =>
+          t ? (
+            <motion.rect
+              key={c}
+              x={c * S}
+              y={0}
+              width={S}
+              height={HEIGHT * S}
+              fill={TONE_FILL[t]}
+              initial={false}
+              animate={{ opacity: 0.2 }}
+              transition={{ duration: motionTokens.duration.normal }}
+            />
+          ) : null,
         )}
 
-        {/* fichas (detrás del panel) */}
+        {/* columna bajo el cursor */}
+        {canHover && <rect x={hover * S + 6} y={0} width={S - 12} height={HEIGHT * S} rx={44} fill="#fff" opacity={0.06} />}
+
+        {/* fichas, detrás del panel */}
         <g clipPath="url(#board-clip)">
           {grid.flatMap((row, r) =>
             row.map((p, c) =>
@@ -108,8 +152,8 @@ export function Board({ grid, lastMove, line, interactive, onPlay, heights }: Bo
                   player={p}
                   r={r}
                   c={c}
-                  last={lastMove?.[0] === r && lastMove?.[1] === c}
-                  win={winSet.has(`${r}-${c}`)}
+                  last={lastMove?.[0] === r && lastMove?.[1] === c && !winSet}
+                  dim={!!winSet && !winSet.has(`${r}-${c}`)}
                   animate={lastMove?.[0] === r && lastMove?.[1] === c}
                 />
               ) : null,
@@ -117,22 +161,49 @@ export function Board({ grid, lastMove, line, interactive, onPlay, heights }: Bo
           )}
         </g>
 
-        {/* panel del tablero con agujeros */}
-        <rect x={-PAD} y={-PAD} width={W} height={H} rx={22} fill="url(#board-face)" mask="url(#holes)" />
+        {/* panel del tablero */}
+        <rect x={-PAD} y={-PAD} width={W} height={H} rx={R} fill="url(#board-face)" mask="url(#holes)" />
+        <rect x={-PAD + 1} y={-PAD + 1} width={W - 2} height={H - 2} rx={R - 1} fill="none" stroke="url(#edge)" strokeWidth={2} />
         {Array.from({ length: WIDTH * HEIGHT }, (_, i) => (
-          <circle key={i} cx={cx(i % WIDTH)} cy={cy(Math.floor(i / WIDTH))} r={HOLE} fill="none" stroke="#0e1430" strokeOpacity={0.45} strokeWidth={3} />
+          <circle key={i} cx={cx(i % WIDTH)} cy={cy(Math.floor(i / WIDTH))} r={HOLE} fill="none" stroke="url(#hole-rim)" strokeWidth={2.5} />
         ))}
 
         {/* ficha fantasma */}
-        {interactive && hover !== null && heights[hover] < HEIGHT && (
-          <circle cx={cx(hover)} cy={-TOP / 2 - 4} r={DISC} fill={interactive === 1 ? 'url(#disc-red)' : 'url(#disc-amber)'} opacity={0.9} />
+        {canHover && (
+          <motion.circle
+            key={hover}
+            cx={cx(hover)}
+            cy={-TOP / 2 - 2}
+            r={DISC}
+            fill={interactive === 1 ? 'url(#disc-red)' : 'url(#disc-amber)'}
+            initial={reduce ? false : { opacity: 0, y: -8 }}
+            animate={{ opacity: 0.92, y: 0 }}
+            transition={{ duration: motionTokens.duration.fast }}
+          />
+        )}
+
+        {/* celda marcada en la revisión */}
+        {mark && (
+          <motion.circle
+            key={`${mark.r}-${mark.c}`}
+            cx={cx(mark.c)}
+            cy={cy(mark.r)}
+            r={DISC + 4}
+            fill="none"
+            stroke={TONE_FILL[mark.tone]}
+            strokeWidth={6}
+            initial={reduce ? false : { opacity: 0, scale: 1.2 }}
+            animate={{ opacity: 1, scale: 1 }}
+            style={{ transformOrigin: `${cx(mark.c)}px ${cy(mark.r)}px` }}
+            transition={{ duration: motionTokens.duration.normal }}
+          />
         )}
 
         {/* línea ganadora */}
         {sortedLine && (
           <motion.g initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.45, duration: 0.3 }}>
             {sortedLine.map(([r, c]) => (
-              <circle key={`${r}-${c}`} cx={cx(c)} cy={cy(r)} r={DISC + 1} fill="none" stroke="#eef0fa" strokeWidth={6} />
+              <circle key={`${r}-${c}`} cx={cx(c)} cy={cy(r)} r={DISC + 1} fill="none" stroke="#eef0fa" strokeWidth={5} />
             ))}
             <motion.line
               x1={cx(sortedLine[0][1])}
@@ -140,7 +211,7 @@ export function Board({ grid, lastMove, line, interactive, onPlay, heights }: Bo
               x2={cx(sortedLine[sortedLine.length - 1][1])}
               y2={cy(sortedLine[sortedLine.length - 1][0])}
               stroke="#eef0fa"
-              strokeWidth={10}
+              strokeWidth={9}
               strokeLinecap="round"
               initial={reduce ? false : { pathLength: 0 }}
               animate={{ pathLength: 1 }}
@@ -150,7 +221,7 @@ export function Board({ grid, lastMove, line, interactive, onPlay, heights }: Bo
         )}
       </svg>
 
-      {/* columnas interactivas (accesibles con teclado) */}
+      {/* columnas interactivas, accesibles con teclado */}
       <div className="absolute inset-0 grid grid-cols-7" style={{ paddingInline: `${BOARD_PAD_PCT}%` }} onMouseLeave={() => setHover(null)}>
         {Array.from({ length: WIDTH }, (_, c) => {
           const full = heights[c] >= HEIGHT
@@ -164,7 +235,7 @@ export function Board({ grid, lastMove, line, interactive, onPlay, heights }: Bo
               onFocus={() => setHover(c)}
               onBlur={() => setHover(null)}
               onClick={() => interactive && !full && onPlay?.(c)}
-              className="h-full w-full bg-transparent disabled:cursor-default focus-visible:outline-none focus-visible:bg-white/5 rounded-[40px]"
+              className="h-full w-full rounded-[44px] bg-transparent focus-visible:bg-white/5 focus-visible:outline-none enabled:cursor-pointer disabled:cursor-default"
             />
           )
         })}

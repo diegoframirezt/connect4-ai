@@ -1,22 +1,8 @@
 import { useState } from 'react'
-import data from '../data/tournament.json'
 import type { EngineId } from '../engine/types'
 import { ENGINE_META, dec } from './engines'
-
-type WDL = { w: number; d: number; l: number }
-const T = data as unknown as {
-  generatedAt: string
-  timeMs: number
-  openings: number
-  gamesPerPair: number
-  totalGames: number
-  avgGameLength: number
-  engines: EngineId[]
-  elo: Record<EngineId, number>
-  pairs: Record<string, WDL>
-  theory: { win: number; draw: number; loss: number }
-  accuracy: Record<EngineId, { games: number; drops: number }>
-}
+import { PageHeader } from './PageHeader'
+import { TOURNAMENT as T, type WDL } from './ratings'
 
 const pct = (r: WDL) => (r.w + r.d / 2) / Math.max(1, r.w + r.d + r.l)
 const isOriginal = (id: EngineId) => id === 'v0-original' || id === 'v4-original'
@@ -37,7 +23,7 @@ function EloChart() {
   const max = Math.max(...ranked.map((e) => T.elo[e]))
   const [hover, setHover] = useState<EngineId | null>(null)
   return (
-    <figure>
+    <figure className="surface min-w-0 p-5 sm:p-6">
       <figcaption className="mb-4">
         <h2 className="font-display text-xl font-medium">Ranking Elo</h2>
         <p className="mt-1 text-sm text-mist">Calculado con todas las partidas del torneo. Azar = 0; 400 puntos de diferencia equivalen a ganar unas 10 de cada 11.</p>
@@ -45,21 +31,26 @@ function EloChart() {
       <ol className="space-y-2.5">
         {ranked.map((id) => {
           const v = T.elo[id]
-          const totals = T.engines.filter((o) => o !== id).reduce((acc, o) => {
-            const r = T.pairs[`${id}|${o}`]
-            return { w: acc.w + r.w, d: acc.d + r.d, l: acc.l + r.l }
-          }, { w: 0, d: 0, l: 0 })
+          const totals = T.engines
+            .filter((o) => o !== id)
+            .reduce(
+              (acc, o) => {
+                const r = T.pairs[`${id}|${o}`]
+                return { w: acc.w + r.w, d: acc.d + r.d, l: acc.l + r.l }
+              },
+              { w: 0, d: 0, l: 0 },
+            )
           return (
             <li
               key={id}
-              className="grid grid-cols-[minmax(7rem,10rem)_1fr_4rem] items-center gap-3"
+              className="grid grid-cols-[6.5rem_1fr_2.75rem] items-center gap-3 sm:grid-cols-[10rem_1fr_4rem]"
               onMouseEnter={() => setHover(id)}
               onMouseLeave={() => setHover(null)}
             >
               <span className={`truncate text-sm ${isOriginal(id) ? 'text-mist' : ''}`}>{ENGINE_META[id].name}</span>
-              <span className="relative h-5">
+              <span className="relative h-5 rounded-r-[4px] bg-white/[0.03]">
                 <span
-                  className={`absolute inset-y-0 left-0 rounded-r-[4px] ${isOriginal(id) ? 'bg-[repeating-linear-gradient(135deg,#8d96c2_0_3px,transparent_3px_7px)]' : 'bg-draw'} ${hover === id ? 'brightness-125' : ''}`}
+                  className={`absolute inset-y-0 left-0 rounded-r-[4px] transition-[filter] duration-150 ${isOriginal(id) ? 'bg-[repeating-linear-gradient(135deg,#8d96c2_0_3px,transparent_3px_7px)]' : 'bg-draw'} ${hover === id ? 'brightness-125' : ''}`}
                   style={{ width: `${Math.max(0.5, (v / max) * 100)}%` }}
                 />
                 {hover === id && (
@@ -85,7 +76,7 @@ function Matrix() {
   const order = [...T.engines].sort((a, b) => T.elo[b] - T.elo[a])
   const [hover, setHover] = useState<string | null>(null)
   return (
-    <figure>
+    <figure className="surface min-w-0 p-5 sm:p-6">
       <figcaption className="mb-4">
         <h2 className="font-display text-xl font-medium">Enfrentamientos directos</h2>
         <p className="mt-1 text-sm text-mist">
@@ -151,7 +142,7 @@ function Accuracy() {
   const rows = [...T.engines].map((id) => ({ id, ...T.accuracy[id], ok: 1 - T.accuracy[id].drops / T.accuracy[id].games })).sort((a, b) => b.ok - a.ok)
   const known = T.theory.win + T.theory.draw + T.theory.loss
   return (
-    <figure className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+    <figure className="surface grid min-w-0 gap-8 p-5 sm:p-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:p-8">
       <figcaption>
         <h2 className="font-display text-xl font-medium">Contra la teoría</h2>
         <p className="mt-2 max-w-[60ch] text-sm leading-relaxed text-mist">
@@ -160,13 +151,13 @@ function Accuracy() {
           del rival: un motor perfecto tendría 100%.
         </p>
         <p className="mt-3 max-w-[60ch] text-sm leading-relaxed text-mist">
-          Los errores del Oráculo vienen de posiciones de estas aperturas que quedan fuera de su libro y no alcanza a resolver en {dec(T.timeMs / 1000, 1)} s. Desde el tablero vacío, que es
-          como juegas tú, el libro lo cubre hasta que el solver resuelve en tiempo real.
+          Los errores del Oráculo vienen de posiciones de estas aperturas que quedan fuera de su libro y no alcanza a resolver en {dec(T.timeMs / 1000, 1)} s. Desde el tablero
+          vacío, que es como juegas tú, el libro lo cubre hasta que el solver resuelve en tiempo real.
         </p>
       </figcaption>
       <ol className="space-y-2.5 self-center">
         {rows.map((r) => (
-          <li key={r.id} className="grid grid-cols-[minmax(7rem,10rem)_1fr_4.5rem] items-center gap-3" title={`${r.drops} partidas con error de ${r.games}`}>
+          <li key={r.id} className="grid grid-cols-[6.5rem_1fr_3.75rem] items-center gap-3 sm:grid-cols-[10rem_1fr_4.5rem]" title={`${r.drops} partidas con error de ${r.games}`}>
             <span className={`truncate text-sm ${isOriginal(r.id) ? 'text-mist' : ''}`}>{ENGINE_META[r.id].name}</span>
             <span className="relative h-5 rounded-r-[4px] bg-white/[0.04]">
               <span
@@ -185,12 +176,11 @@ function Accuracy() {
 function BugCard({ title, fixed, orig, children }: { title: string; fixed: EngineId; orig: EngineId; children: React.ReactNode }) {
   const r = T.pairs[`${fixed}|${orig}`]
   return (
-    <article className="rounded-2xl border border-white/8 p-6">
+    <article className="surface p-6">
       <h3 className="font-display text-lg font-medium">{title}</h3>
       <div className="mt-3 space-y-3 text-sm leading-relaxed text-mist">{children}</div>
       <p className="mt-4 text-sm">
-        Versión corregida contra la original:{' '}
-        <span className="tabular font-semibold text-win">{Math.round(pct(r) * 100)}% de los puntos</span>{' '}
+        Versión corregida contra la original: <span className="tabular font-semibold text-win">{Math.round(pct(r) * 100)}% de los puntos</span>{' '}
         <span className="tabular text-mist">
           ({r.w} victorias, {r.d} tablas, {r.l} derrotas)
         </span>
@@ -201,40 +191,46 @@ function BugCard({ title, fixed, orig, children }: { title: string; fixed: Engin
 
 export function LabPage() {
   return (
-    <div className="mx-auto max-w-[1320px] space-y-14 px-4 pb-20 sm:px-6">
-      <p className="tabular -mt-4 max-w-[70ch] text-sm text-mist">
-        {T.totalGames.toLocaleString('es')} partidas, {T.timeMs} ms por jugada, las {T.openings} aperturas posibles de dos jugadas con cada color. Partidas de{' '}
-        {dec(T.avgGameLength, 1)} jugadas en promedio. Se puede regenerar con <code className="text-paper">npm run tournament</code>.
-      </p>
+    <>
+      <PageHeader title="Quién le gana a quién" sub="Un torneo de todos contra todos, con aperturas variadas y ambos colores. Incluye las versiones originales con sus bugs." />
+      <div className="mx-auto max-w-[1400px] space-y-8 px-4 pb-20 sm:px-6">
+        <p className="tabular -mt-2 max-w-[75ch] text-sm text-mist">
+          {T.totalGames.toLocaleString('es')} partidas, {T.timeMs} ms por jugada, las {T.openings} aperturas posibles de dos jugadas con cada color. Partidas de{' '}
+          {dec(T.avgGameLength, 1)} jugadas en promedio. Se puede regenerar con <code className="rounded-md bg-ink-3 px-1.5 py-0.5 text-paper">npm run tournament</code>.
+        </p>
 
-      <div className="grid gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <EloChart />
-        <Matrix />
-      </div>
-
-      <Accuracy />
-
-      <section>
-        <h2 className="font-display text-xl font-medium">Dos bugs del código original</h2>
-        <p className="mt-1 max-w-[70ch] text-sm text-mist">Al portar el proyecto encontramos dos errores que no se notaban jugando a mano. Las versiones originales siguen aquí para medir cuánto costaban.</p>
-        <div className="mt-6 grid gap-6 md:grid-cols-2">
-          <BugCard title="El árbol de MCTS creía que el rival le ayudaba" fixed="v0" orig="v0-original">
-            <p>
-              En <code className="text-paper">policyV0.py</code> a <code className="text-paper">policyV3.py</code> el resultado de cada simulación se guardaba siempre desde el punto de vista
-              del jugador que empezó a buscar, y UCB1 elegía el máximo en todos los niveles. En los turnos del rival el árbol escogía las jugadas que más le convenían a la IA, como si el
-              rival jugara para ella.
-            </p>
-            <p>La corrección es la de negamax: cada nodo se evalúa desde el jugador que hizo esa jugada.</p>
-          </BugCard>
-          <BugCard title="V4 revisaba los forks antes que las victorias del rival" fixed="v4" orig="v4-original">
-            <p>
-              <code className="text-paper">policyV4.py</code> buscaba primero columnas donde el rival podía crear una doble amenaza. Como <code className="text-paper">get_winner</code> recorre
-              todo el tablero, una columna donde el rival ya gana también cuenta como “fork”; si había otro fork más central, lo bloqueaba y perdía en la jugada siguiente.
-            </p>
-            <p>La corrección pone el bloqueo obligatorio antes que cualquier otra regla.</p>
-          </BugCard>
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+          <EloChart />
+          <Matrix />
         </div>
-      </section>
-    </div>
+
+        <Accuracy />
+
+        <section className="pt-6">
+          <h2 className="font-display text-xl font-medium">Dos bugs del código original</h2>
+          <p className="mt-1 max-w-[70ch] text-sm text-mist">
+            Al portar el proyecto encontramos dos errores que no se notaban jugando a mano. Las versiones originales siguen aquí para medir cuánto costaban.
+          </p>
+          <div className="mt-6 grid gap-6 md:grid-cols-2">
+            <BugCard title="El árbol de MCTS creía que el rival le ayudaba" fixed="v0" orig="v0-original">
+              <p>
+                En <code className="text-paper">policyV0.py</code> a <code className="text-paper">policyV3.py</code> el resultado de cada simulación se guardaba siempre desde el
+                punto de vista del jugador que empezó a buscar, y UCB1 elegía el máximo en todos los niveles. En los turnos del rival el árbol escogía las jugadas que más le
+                convenían a la IA, como si el rival jugara para ella.
+              </p>
+              <p>La corrección es la de negamax: cada nodo se evalúa desde el jugador que hizo esa jugada.</p>
+            </BugCard>
+            <BugCard title="V4 revisaba los forks antes que las victorias del rival" fixed="v4" orig="v4-original">
+              <p>
+                <code className="text-paper">policyV4.py</code> buscaba primero columnas donde el rival podía crear una doble amenaza. Como{' '}
+                <code className="text-paper">get_winner</code> recorre todo el tablero, una columna donde el rival ya gana también cuenta como “fork”; si había otro fork más
+                central, lo bloqueaba y perdía en la jugada siguiente.
+              </p>
+              <p>La corrección pone el bloqueo obligatorio antes que cualquier otra regla.</p>
+            </BugCard>
+          </div>
+        </section>
+      </div>
+    </>
   )
 }

@@ -1,106 +1,128 @@
-import { useEffect, useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useEffect } from 'react'
 import { AboutPage } from './ui/AboutPage'
 import { ArenaPage } from './ui/ArenaPage'
+import { IconBoard, IconBook, IconChart, IconGitHub, IconVersus } from './ui/icons'
 import { LabPage } from './ui/LabPage'
+import { REPO_URL } from './ui/links'
+import { motionTokens, springs } from './ui/motion'
 import { PlayPage } from './ui/PlayPage'
+import { Link } from './ui/Link'
+import { ROUTES, useRoute, type Route } from './ui/router'
 
-const ROUTES = [
-  { id: 'jugar', label: 'Jugar' },
-  { id: 'arena', label: 'Arena' },
-  { id: 'laboratorio', label: 'Laboratorio' },
-  { id: 'como-funciona', label: 'Cómo funciona' },
-] as const
-type Route = (typeof ROUTES)[number]['id']
-
-const REPO_URL = 'https://github.com/diegoframirezt/connect4-ai'
-
-function currentRoute(): Route {
-  const h = window.location.hash.replace('#/', '').replace('#', '')
-  return (ROUTES.find((r) => r.id === h)?.id ?? 'jugar') as Route
+const TAB_ICONS: Record<Route, React.ComponentType<{ className?: string }>> = {
+  jugar: IconBoard,
+  arena: IconVersus,
+  laboratorio: IconChart,
+  'como-funciona': IconBook,
 }
 
-const HEADLINES: Record<Route, { title: string; sub: string }> = {
-  jugar: {
-    title: 'Juega contra seis generaciones de IA',
-    sub: 'Desde un MCTS escrito en clase hasta un solver que resuelve el juego. Sobre el tablero ves cómo evalúa cada columna mientras piensa.',
-  },
-  arena: {
-    title: 'Ponlas a jugar entre ellas',
-    sub: 'Elige dos motores y mira la partida jugada a jugada, con el razonamiento de cada uno.',
-  },
-  laboratorio: {
-    title: 'Quién le gana a quién',
-    sub: 'Un torneo de todos contra todos, con aperturas variadas y ambos colores. Incluye las versiones originales con sus bugs.',
-  },
-  'como-funciona': {
-    title: 'De un proyecto de clase a jugar perfecto',
-    sub: 'Qué hace cada algoritmo, qué falló en la primera versión y qué se mejoró.',
-  },
+const TITLES: Record<Route, string> = {
+  jugar: 'VictorIA · Conecta 4 contra la IA',
+  arena: 'Arena · VictorIA',
+  laboratorio: 'Laboratorio · VictorIA',
+  'como-funciona': 'Cómo funciona · VictorIA',
+}
+
+function Logo() {
+  return (
+    <Link to="jugar" className="flex items-center gap-2.5 rounded-lg" aria-label="VictorIA, ir a jugar">
+      <span className="grid size-8 grid-cols-2 gap-[3px] rounded-[10px] bg-board p-[5px] shadow-[inset_0_1px_0_rgb(255_255_255/0.25)]">
+        <span className="rounded-full bg-ink" />
+        <span className="rounded-full bg-red" />
+        <span className="rounded-full bg-red" />
+        <span className="rounded-full bg-amber" />
+      </span>
+      <span className="font-display text-[17px] font-semibold tracking-tight">VictorIA</span>
+    </Link>
+  )
 }
 
 export default function App() {
-  const [route, setRoute] = useState<Route>(currentRoute)
+  const route = useRoute()
+  const reduce = useReducedMotion()
 
   useEffect(() => {
-    const onHash = () => {
-      setRoute(currentRoute())
-      window.scrollTo({ top: 0 })
-    }
-    window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
-  }, [])
-
-  const h = HEADLINES[route]
+    document.title = TITLES[route]
+  }, [route])
 
   return (
-    <div className="min-h-dvh">
-      <header className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-x-8 gap-y-3 px-4 pt-5 pb-4 sm:px-6">
-        <a href="#/jugar" className="flex items-center gap-2.5" aria-label="VictorIA, inicio">
-          <span className="relative grid size-8 grid-cols-2 gap-0.5 rounded-lg bg-board p-1">
-            <span className="rounded-full bg-ink" />
-            <span className="rounded-full bg-red" />
-            <span className="rounded-full bg-red" />
-            <span className="rounded-full bg-amber" />
-          </span>
-          <span className="font-display text-lg font-semibold tracking-tight">VictorIA</span>
-        </a>
-        <nav aria-label="Secciones" className="-mx-1 flex gap-1 overflow-x-auto [scrollbar-width:none]">
-          {ROUTES.map((r) => (
+    <div className="flex min-h-dvh flex-col pb-[calc(64px+env(safe-area-inset-bottom))] sm:pb-0">
+      <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-ink/75 backdrop-blur-xl">
+        <div className="mx-auto flex h-14 max-w-[1400px] items-center justify-between gap-4 px-4 sm:px-6">
+          <Logo />
+          <nav aria-label="Secciones" className="-mr-2 flex items-center gap-0.5">
+            {ROUTES.map((r) => {
+              const active = route === r.id
+              return (
+                <Link
+                  key={r.id}
+                  to={r.id}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative hidden shrink-0 rounded-lg px-3 py-2 text-sm transition-colors duration-150 sm:block ${active ? 'text-paper' : 'text-mist hover:text-paper'}`}
+                >
+                  {active && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-lg bg-ink-3" transition={reduce ? { duration: 0 } : springs.snappy} />}
+                  <span className="relative">{r.label}</span>
+                </Link>
+              )
+            })}
             <a
-              key={r.id}
-              href={`#/${r.id}`}
-              aria-current={route === r.id ? 'page' : undefined}
-              className={`shrink-0 rounded-lg px-3 py-1.5 text-sm transition-colors ${
-                route === r.id ? 'bg-ink-3 text-paper' : 'text-mist hover:text-paper'
-              }`}
+              href={REPO_URL}
+              className="ml-1 grid size-9 shrink-0 place-items-center rounded-lg text-mist transition-colors duration-150 hover:bg-ink-3 hover:text-paper"
+              aria-label="Código en GitHub"
+              title="Código en GitHub"
             >
-              {r.label}
+              <IconGitHub />
             </a>
-          ))}
-          <a href={REPO_URL} className="shrink-0 rounded-lg px-3 py-1.5 text-sm text-mist hover:text-paper">
-            Código
-          </a>
-        </nav>
+          </nav>
+        </div>
       </header>
 
-      <div className="mx-auto max-w-[1320px] px-4 pt-4 pb-6 sm:px-6 lg:pt-6">
-        <h1 className="max-w-[22ch] font-display text-3xl leading-[1.1] font-semibold tracking-tight text-balance sm:text-4xl lg:text-[2.6rem]">{h.title}</h1>
-        <p className="mt-3 max-w-[64ch] text-base text-mist">{h.sub}</p>
-      </div>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.main
+          key={route}
+          className="flex-1"
+          initial={reduce ? { opacity: 0 } : { opacity: 0, y: motionTokens.distance.sm }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, transition: { duration: motionTokens.duration.fast } }}
+          transition={{ duration: motionTokens.duration.normal, ease: motionTokens.easing.smooth }}
+        >
+          {route === 'jugar' && <PlayPage />}
+          {route === 'arena' && <ArenaPage />}
+          {route === 'laboratorio' && <LabPage />}
+          {route === 'como-funciona' && <AboutPage />}
+        </motion.main>
+      </AnimatePresence>
 
-      <main>
-        {route === 'jugar' && <PlayPage />}
-        {route === 'arena' && <ArenaPage />}
-        {route === 'laboratorio' && <LabPage />}
-        {route === 'como-funciona' && <AboutPage />}
-      </main>
+      {/* pestañas inferiores en el teléfono, al alcance del pulgar */}
+      <nav
+        aria-label="Secciones"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-white/[0.08] bg-ink/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl sm:hidden"
+      >
+        {ROUTES.map((r) => {
+          const active = route === r.id
+          const Icon = TAB_ICONS[r.id]
+          return (
+            <Link
+              key={r.id}
+              to={r.id}
+              aria-current={active ? 'page' : undefined}
+              className={`flex h-16 flex-col items-center justify-center gap-1 text-[11px] transition-colors duration-150 ${active ? 'text-paper' : 'text-mist'}`}
+            >
+              <Icon className={`size-[22px] transition-transform duration-200 ${active ? 'scale-110 text-amber' : ''}`} />
+              {r.label}
+            </Link>
+          )
+        })}
+      </nav>
 
-      <footer className="mx-auto max-w-[1320px] border-t border-white/8 px-4 py-8 text-sm text-mist sm:px-6">
-        Proyecto original de inteligencia artificial hecho en equipo; motores reescritos en TypeScript y ampliados por Diego Ramírez.{' '}
-        <a className="text-paper underline decoration-white/30 underline-offset-4 hover:decoration-paper" href={REPO_URL}>
-          Ver el código en GitHub
-        </a>
-        .
+      <footer className="border-t border-white/[0.06]">
+        <div className="mx-auto flex max-w-[1400px] flex-col gap-2 px-4 py-6 text-sm text-mist sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <p>Proyecto de clase hecho en equipo, reescrito y ampliado por Diego Ramírez.</p>
+          <a className="text-paper underline decoration-white/25 underline-offset-4 transition-colors hover:decoration-paper" href={REPO_URL}>
+            Ver el código en GitHub
+          </a>
+        </div>
       </footer>
     </div>
   )

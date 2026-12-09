@@ -1,4 +1,4 @@
-import type { EngineId, Outcome, TacticTag } from '../engine/types'
+import type { ColumnEval, EngineId, Outcome, TacticTag } from '../engine/types'
 
 export interface EngineMeta {
   id: EngineId
@@ -115,4 +115,27 @@ export function formatCount(n: number): string {
   if (n >= 1e6) return `${dec(n / 1e6, n >= 1e7 ? 0 : 1)} M`
   if (n >= 1e3) return `${dec(n / 1e3, n >= 1e4 ? 0 : 1)} k`
   return String(Math.round(n))
+}
+
+// ---------- lectura de evaluaciones por columna ----------
+
+const GOOD_TAGS = new Set<TacticTag>(['win', 'block', 'fork', 'block-fork', 'safe'])
+
+/** Gana / tablas / pierde, sea cual sea el tipo de motor que evaluó la columna. */
+export function evalTone(ev: ColumnEval): 'win' | 'draw' | 'loss' {
+  if (ev.outcome) return ev.outcome.type
+  if (ev.tag) return GOOD_TAGS.has(ev.tag) ? 'win' : 'loss'
+  if (ev.value === null) return 'draw'
+  return ev.value > 0.35 ? 'win' : ev.value < -0.35 ? 'loss' : 'draw'
+}
+
+/** Etiqueta corta para mostrar bajo la barra de una columna. */
+export function evalLabel(ev: ColumnEval): string {
+  const o = formatOutcome(ev.outcome, true)
+  if (o) return o
+  if (ev.tag) return TAG_LABEL[ev.tag]
+  if (ev.value === null) return '—'
+  if (ev.share !== undefined) return `${Math.round(((ev.value + 1) / 2) * 100)} %`
+  if (ev.raw !== undefined) return ev.raw > 0 ? `+${ev.raw}` : String(ev.raw)
+  return dec(ev.value, 2)
 }

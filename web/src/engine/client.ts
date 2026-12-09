@@ -1,6 +1,11 @@
 import type { EngineId, ThinkInfo, ThinkResult } from './types'
 import type { WorkerRequest, WorkerResponse } from './worker'
 
+const CANCELLED = 'cancelled'
+
+/** true si la búsqueda se canceló a propósito (no es un error que mostrar). */
+export const isCancelled = (err: unknown) => err instanceof Error && err.message === CANCELLED
+
 interface Pending {
   resolve: (r: ThinkResult) => void
   reject: (e: Error) => void
@@ -35,7 +40,20 @@ export class EngineClient {
         else p.reject(new Error(msg.message))
       }
     }
+    // si el worker no carga o se cae, las búsquedas pendientes fallan en vez de quedar colgadas
+    w.onerror = (ev) => {
+      ev.preventDefault()
+      this.failAll(new Error('El motor dejó de responder.'))
+    }
+    w.onmessageerror = () => this.failAll(new Error('El motor envió una respuesta ilegible.'))
     return w
+  }
+
+  private failAll(err: Error) {
+    this._worker?.terminate()
+    this._worker = null
+    for (const p of this.pending.values()) p.reject(err)
+    this.pending.clear()
   }
 
   think(engine: EngineId, moves: number[], timeMs: number, onProgress?: (info: ThinkInfo) => void, seed?: number): Promise<ThinkResult> {
@@ -58,14 +76,14 @@ export class EngineClient {
     if (this.pending.size === 0) return
     this._worker?.terminate()
     this._worker = null
-    for (const p of this.pending.values()) p.reject(new Error('cancelled'))
+    for (const p of this.pending.values()) p.reject(new Error(CANCELLED))
     this.pending.clear()
   }
 
   dispose() {
     this._worker?.terminate()
     this._worker = null
-    for (const p of this.pending.values()) p.reject(new Error('cancelled'))
+    for (const p of this.pending.values()) p.reject(new Error(CANCELLED))
     this.pending.clear()
   }
 }

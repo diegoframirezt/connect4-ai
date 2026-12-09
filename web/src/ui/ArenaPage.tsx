@@ -1,32 +1,51 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { isCancelled } from '../engine/client'
 import { ALL_ENGINES } from '../engine/registry'
 import type { EngineId, ThinkInfo } from '../engine/types'
 import { Board } from './Board'
 import { Button, Segmented, Toggle } from './controls'
-import { sleep, useEngineClient } from './hooks'
 import { ENGINE_META } from './engines'
 import { EvalStrip } from './EvalStrip'
 import { replay } from './game'
+import { sleep, useEngineClient } from './hooks'
+import { IconPause, IconPlay, IconRestart, IconStep, IconSwap } from './icons'
 import { MindPanel } from './MindPanel'
+import { PageHeader } from './PageHeader'
+import { ELO, byElo } from './ratings'
+
+const PICK_ORDER = byElo(ALL_ENGINES).reverse()
 
 function EnginePicker({ label, value, onChange, dot }: { label: string; value: EngineId; onChange: (id: EngineId) => void; dot: string }) {
   return (
-    <label className="block">
-      <span className="mb-1.5 flex items-center gap-2 text-xs text-mist">
-        <span className={`size-2.5 rounded-full ${dot}`} />
+    <label className="block min-w-0">
+      <span className="mb-2 flex items-center gap-2 text-[13px] text-mist">
+        <span className={`size-3 rounded-full ${dot}`} />
         {label}
       </span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value as EngineId)}
-        className="w-full rounded-xl border border-white/10 bg-ink px-3 py-2 text-sm text-paper"
-      >
-        {ALL_ENGINES.map((id) => (
-          <option key={id} value={id}>
-            {ENGINE_META[id].name}
-          </option>
-        ))}
-      </select>
+      <span className="relative block">
+        <select
+          value={value}
+          onChange={(e) => onChange(e.target.value as EngineId)}
+          className="min-h-11 w-full cursor-pointer appearance-none rounded-[12px] bg-ink/80 py-2 pr-9 pl-3 font-display text-[15px] font-medium text-paper ring-1 ring-white/[0.08] transition-[box-shadow] duration-150 hover:ring-white/20"
+        >
+          {PICK_ORDER.map((id) => (
+            <option key={id} value={id}>
+              {ENGINE_META[id].name} ({ELO[id]})
+            </option>
+          ))}
+        </select>
+        <svg
+          className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-mist"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          aria-hidden
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </span>
+      <span className="mt-2 block text-[13px] leading-snug text-mist">{ENGINE_META[value].blurb}</span>
     </label>
   )
 }
@@ -41,11 +60,13 @@ export function ArenaPage() {
   const [amber, setAmber] = useState<EngineId>('minimax')
   const [timeMs, setTimeMs] = useState(400)
   const [randomStart, setRandomStart] = useState(true)
+  const [series, setSeries] = useState(false)
   const [moves, setMoves] = useState<number[]>([])
   const [running, setRunning] = useState(false)
   const [infos, setInfos] = useState<[ThinkInfo | null, ThinkInfo | null]>([null, null])
   const [tally, setTally] = useState({ red: 0, amber: 0, draw: 0 })
   const [stepOnce, setStepOnce] = useState(false)
+  const [engineError, setEngineError] = useState<string | null>(null)
 
   const game = useMemo(() => replay(moves), [moves])
   const over = game.winner !== null
@@ -53,13 +74,14 @@ export function ArenaPage() {
   const active = running || stepOnce
 
   const reset = useCallback(
-    (opening?: number[]) => {
+    (keepRunning = false) => {
       client.cancel()
       client.newGame()
-      setRunning(false)
+      setRunning(keepRunning)
       setStepOnce(false)
       setInfos([null, null])
-      setMoves(opening ?? (randomStart ? randomOpening() : []))
+      setEngineError(null)
+      setMoves(randomStart ? randomOpening() : [])
     },
     [client, randomStart],
   )
@@ -80,30 +102,48 @@ export function ArenaPage() {
         setStepOnce(false)
         setMoves((m) => [...m, res.move])
       })
-      .catch(() => {})
+      .catch((err) => {
+        if (!alive || isCancelled(err)) return
+        setRunning(false)
+        setStepOnce(false)
+        console.error(err)
+        setEngineError(`${ENGINE_META[engine].name} no pudo calcular su jugada.`)
+      })
     return () => {
       alive = false
       client.cancel()
     }
   }, [active, over, mover, red, amber, moves, timeMs, client])
 
-  // contar resultados
+  // contar cada resultado una sola vez
   useEffect(() => {
     if (game.winner === null) return
-    setRunning(false)
     setTally((t) => (game.winner === -1 ? { ...t, draw: t.draw + 1 } : game.winner === 0 ? { ...t, red: t.red + 1 } : { ...t, amber: t.amber + 1 }))
   }, [game.winner])
+
+  // al terminar: pausar, o en modo serie empezar otra partida
+  useEffect(() => {
+    if (!over) return
+    if (!series) {
+      setRunning(false)
+      return
+    }
+    if (!running) return
+    const id = setTimeout(() => reset(true), 1600)
+    return () => clearTimeout(id)
+  }, [over, series, running, reset])
 
   const last = moves.length ? moves[moves.length - 1] : null
   const lastMove: [number, number] | null = last === null ? null : [game.heights[last] - 1, last]
   const current = infos[mover]
   const names = [ENGINE_META[red].name, ENGINE_META[amber].name]
+  const played = tally.red + tally.amber + tally.draw
 
   let status = ''
   if (game.winner === -1) status = 'Tablas.'
   else if (game.winner !== null) status = `Gana ${names[game.winner]}.`
-  else if (running) status = `Piensa ${names[mover]}…`
-  else status = moves.length ? 'En pausa.' : 'Listo para empezar.'
+  else if (active) status = `Piensa ${names[mover]}…`
+  else status = moves.length > (randomStart ? 2 : 0) ? 'En pausa.' : 'Lista para empezar.'
 
   const swap = () => {
     setRed(amber)
@@ -113,68 +153,118 @@ export function ArenaPage() {
   }
 
   return (
-    <div className="mx-auto grid max-w-[1320px] gap-6 px-4 pb-16 sm:px-6 lg:grid-cols-[280px_minmax(0,1fr)_280px] lg:gap-8">
-      <aside className="order-2 space-y-4 lg:order-1">
-        <div className="space-y-4 rounded-2xl border border-white/8 p-5">
-          <EnginePicker label="Coral (empieza)" value={red} onChange={(id) => { setRed(id); reset() }} dot="bg-red" />
-          <EnginePicker label="Ámbar" value={amber} onChange={(id) => { setAmber(id); reset() }} dot="bg-amber" />
-          <Segmented
-            label="Tiempo por jugada"
-            value={timeMs}
-            onChange={setTimeMs}
-            options={[
-              { value: 150, label: '0,15 s' },
-              { value: 400, label: '0,4 s' },
-              { value: 1500, label: '1,5 s' },
-            ]}
-          />
-          <Toggle label="Primeras dos jugadas al azar" checked={randomStart} onChange={setRandomStart} />
-          <div className="flex flex-wrap gap-2 pt-1">
-            {over ? (
-              <Button variant="primary" onClick={() => { reset(); setRunning(true) }}>
-                Otra partida
-              </Button>
-            ) : (
-              <Button variant="primary" onClick={() => setRunning((r) => !r)}>
-                {running ? 'Pausar' : moves.length ? 'Seguir' : 'Empezar'}
-              </Button>
+    <>
+      <PageHeader compact title="Ponlas a jugar entre ellas" sub="Elige dos motores y mira la partida jugada a jugada, con lo que piensa cada uno en su turno." />
+
+      <div className="mx-auto grid max-w-[1400px] gap-6 px-4 pb-16 sm:px-6 lg:grid-cols-[300px_minmax(0,1fr)_300px] lg:gap-8">
+        <div className="order-2 space-y-4 lg:order-1">
+          <section className="surface p-5" aria-label="Motor coral">
+            <EnginePicker
+              label="Coral, empieza"
+              value={red}
+              onChange={(id) => {
+                setRed(id)
+                setTally({ red: 0, amber: 0, draw: 0 })
+                reset()
+              }}
+              dot="bg-red"
+            />
+          </section>
+          <MindPanel title={names[0]} dot="bg-red" info={infos[0]} thinking={active && mover === 0 && !over} budgetMs={timeMs} mover={0} emptyText="Aún no ha jugado." />
+        </div>
+
+        <section className="order-1 min-w-0 lg:order-2" aria-label="Partida entre motores">
+          <div className="mx-auto w-full" style={{ maxWidth: 'max(300px, calc((100dvh - 330px) * 1.03))' }}>
+            {/* marcador */}
+            <div className="mb-3 flex items-center justify-between gap-3" aria-label={`Marcador: ${names[0]} ${tally.red}, tablas ${tally.draw}, ${names[1]} ${tally.amber}`}>
+              <span className="flex min-w-0 items-center gap-2 text-sm">
+                <span className="size-4 shrink-0 rounded-full bg-red" />
+                <span className="truncate font-medium">{names[0]}</span>
+              </span>
+              <span className="tabular flex shrink-0 items-baseline gap-2.5 font-display text-2xl font-semibold">
+                <span className="text-red">{tally.red}</span>
+                <span className="text-base text-haze" title="Tablas">
+                  {tally.draw}
+                </span>
+                <span className="text-amber">{tally.amber}</span>
+              </span>
+              <span className="flex min-w-0 items-center justify-end gap-2 text-sm">
+                <span className="truncate font-medium">{names[1]}</span>
+                <span className="size-4 shrink-0 rounded-full bg-amber" />
+              </span>
+            </div>
+
+            <EvalStrip columns={current?.columns ?? null} best={current?.bestMove} />
+            <div className="mt-1">
+              <Board grid={game.grid} heights={game.heights} lastMove={lastMove} line={game.line} interactive={null} />
+            </div>
+            <p className="mt-3 text-center font-display text-base" role="status">
+              {status} <span className="font-sans text-sm text-mist">{played > 0 ? `${played} ${played === 1 ? 'partida jugada' : 'partidas jugadas'}.` : ''}</span>
+            </p>
+
+            {engineError && (
+              <p role="alert" className="mt-3 rounded-[14px] bg-loss/10 px-4 py-3 text-center text-sm text-loss ring-1 ring-loss/25">
+                {engineError} Pulsa Seguir para reintentar.
+              </p>
             )}
-            <Button onClick={() => setStepOnce(true)} disabled={running || over || stepOnce}>
-              Una jugada
-            </Button>
-            <Button onClick={swap}>Invertir colores</Button>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              {over ? (
+                <Button variant="primary" onClick={() => reset(true)} icon={<IconRestart className="size-4" />}>
+                  Otra partida
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setEngineError(null)
+                    setRunning((r) => !r)
+                  }}
+                  icon={running ? <IconPause className="size-4" /> : <IconPlay className="size-4" />}
+                  className="min-w-32"
+                >
+                  {running ? 'Pausar' : moves.length > (randomStart ? 2 : 0) ? 'Seguir' : 'Empezar'}
+                </Button>
+              )}
+              <Button onClick={() => setStepOnce(true)} disabled={running || over || stepOnce} icon={<IconStep className="size-4" />}>
+                Una jugada
+              </Button>
+              <Button onClick={swap} icon={<IconSwap className="size-4" />}>
+                Invertir colores
+              </Button>
+            </div>
           </div>
-        </div>
-        <MindPanel title={`Mente de ${names[0]}`} info={infos[0]} thinking={active && mover === 0 && !over} mover={0} emptyText="Aún no ha jugado." />
-      </aside>
+        </section>
 
-      <section className="order-1 lg:order-2" aria-label="Partida entre motores">
-        <EvalStrip columns={current?.columns ?? Array(7).fill(null)} best={current?.bestMove} />
-        <div className="-mt-2">
-          <Board grid={game.grid} heights={game.heights} lastMove={lastMove} line={game.line} interactive={null} />
+        <div className="order-3 space-y-4">
+          <section className="surface p-5" aria-label="Motor ámbar">
+            <EnginePicker
+              label="Ámbar"
+              value={amber}
+              onChange={(id) => {
+                setAmber(id)
+                setTally({ red: 0, amber: 0, draw: 0 })
+                reset()
+              }}
+              dot="bg-amber"
+            />
+          </section>
+          <MindPanel title={names[1]} dot="bg-amber" info={infos[1]} thinking={active && mover === 1 && !over} budgetMs={timeMs} mover={1} emptyText="Aún no ha jugado." />
+          <section className="surface space-y-5 p-5" aria-label="Ajustes de la arena">
+            <Segmented
+              label="Tiempo por jugada"
+              value={timeMs}
+              onChange={setTimeMs}
+              options={[
+                { value: 150, label: '0,15 s' },
+                { value: 400, label: '0,4 s' },
+                { value: 1500, label: '1,5 s' },
+              ]}
+            />
+            <Toggle label="Apertura al azar" hint="Las dos primeras jugadas" checked={randomStart} onChange={setRandomStart} />
+            <Toggle label="Partidas seguidas" hint="Al terminar, empieza otra" checked={series} onChange={setSeries} />
+          </section>
         </div>
-        <p className="mt-3 text-center font-display text-base" role="status">
-          {status}
-        </p>
-        <dl className="tabular mx-auto mt-4 grid max-w-md grid-cols-3 gap-2 text-center">
-          <div className="rounded-xl bg-ink-2 py-2">
-            <dt className="truncate px-2 text-xs text-mist">{names[0]}</dt>
-            <dd className="font-display text-xl text-red">{tally.red}</dd>
-          </div>
-          <div className="rounded-xl bg-ink-2 py-2">
-            <dt className="text-xs text-mist">Tablas</dt>
-            <dd className="font-display text-xl text-draw">{tally.draw}</dd>
-          </div>
-          <div className="rounded-xl bg-ink-2 py-2">
-            <dt className="truncate px-2 text-xs text-mist">{names[1]}</dt>
-            <dd className="font-display text-xl text-amber">{tally.amber}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <aside className="order-3">
-        <MindPanel title={`Mente de ${names[1]}`} info={infos[1]} thinking={active && mover === 1 && !over} mover={1} emptyText="Aún no ha jugado." />
-      </aside>
-    </div>
+      </div>
+    </>
   )
 }

@@ -1,3 +1,9 @@
+import { motion, useReducedMotion } from 'motion/react'
+import { useId } from 'react'
+import { springs } from './motion'
+
+const press = 'transition-[transform,background-color,color,opacity,box-shadow] duration-150 ease-out active:scale-[0.96] disabled:active:scale-100'
+
 export function Segmented<T extends string | number>({
   label,
   value,
@@ -9,42 +15,59 @@ export function Segmented<T extends string | number>({
   options: { value: T; label: string }[]
   onChange: (v: T) => void
 }) {
+  const id = useId()
+  const reduce = useReducedMotion()
   return (
     <fieldset>
-      <legend className="mb-1.5 text-xs text-mist">{label}</legend>
-      <div className="flex rounded-xl bg-ink p-1">
-        {options.map((o) => (
-          <button
-            key={String(o.value)}
-            type="button"
-            aria-pressed={o.value === value}
-            onClick={() => onChange(o.value)}
-            className={`flex-1 rounded-lg px-2 py-1.5 text-sm transition-colors ${
-              o.value === value ? 'bg-ink-3 font-medium text-paper' : 'text-mist hover:text-paper'
-            }`}
-          >
-            {o.label}
-          </button>
-        ))}
+      <legend className="mb-2 text-[13px] text-mist">{label}</legend>
+      <div className="flex rounded-[12px] bg-ink/80 p-1 ring-1 ring-white/[0.05]">
+        {options.map((o) => {
+          const on = o.value === value
+          return (
+            <button
+              key={String(o.value)}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onChange(o.value)}
+              className={`relative min-h-9 flex-1 rounded-[8px] px-2 text-sm transition-colors duration-150 ${on ? 'font-medium text-paper' : 'text-mist hover:text-paper'}`}
+            >
+              {on && (
+                <motion.span
+                  layoutId={`seg-${id}`}
+                  className="absolute inset-0 rounded-[8px] bg-ink-4 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)]"
+                  transition={reduce ? { duration: 0 } : springs.snappy}
+                />
+              )}
+              <span className="relative">{o.label}</span>
+            </button>
+          )
+        })}
       </div>
     </fieldset>
   )
 }
 
-export function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+export function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
+  const id = useId()
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-3 text-sm">
-      <span>{label}</span>
+    <div className="flex items-center justify-between gap-4">
+      <label htmlFor={id} className="cursor-pointer text-sm">
+        {label}
+        {hint && <span className="mt-0.5 block text-[13px] text-mist">{hint}</span>}
+      </label>
       <button
+        id={id}
         type="button"
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${checked ? 'bg-win' : 'bg-ink-3'}`}
+        className={`relative h-7 w-12 shrink-0 rounded-full transition-colors duration-200 ${checked ? 'bg-win' : 'bg-ink-4'}`}
       >
-        <span className={`absolute top-1 left-0 size-4 rounded-full bg-paper transition-transform ${checked ? 'translate-x-6' : 'translate-x-1'}`} />
+        <span
+          className={`absolute top-1 left-1 size-5 rounded-full bg-paper shadow-[0_1px_3px_rgb(0_0_0/0.35)] transition-transform duration-200 ease-out ${checked ? 'translate-x-5' : 'translate-x-0'}`}
+        />
       </button>
-    </label>
+    </div>
   )
 }
 
@@ -53,21 +76,30 @@ export function Button({
   onClick,
   disabled,
   variant = 'ghost',
+  icon,
+  className = '',
 }: {
   children: React.ReactNode
   onClick: () => void
   disabled?: boolean
-  variant?: 'primary' | 'ghost'
+  variant?: 'primary' | 'ghost' | 'quiet'
+  icon?: React.ReactNode
+  className?: string
 }) {
+  const look =
+    variant === 'primary'
+      ? 'bg-paper text-ink hover:bg-white shadow-[0_8px_24px_-10px_rgb(238_240_250/0.6)]'
+      : variant === 'quiet'
+        ? 'text-mist hover:bg-ink-3 hover:text-paper'
+        : 'bg-ink-3 text-paper ring-1 ring-white/[0.06] hover:bg-ink-4'
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors disabled:opacity-40 ${
-        variant === 'primary' ? 'bg-paper text-ink hover:bg-white' : 'bg-ink-3 text-paper hover:bg-board'
-      }`}
+      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-[12px] px-4 text-sm font-medium disabled:opacity-35 ${press} ${look} ${className}`}
     >
+      {icon}
       {children}
     </button>
   )

@@ -1,17 +1,25 @@
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { isCancelled } from '../engine/client'
 import { PLAYABLE } from '../engine/registry'
-import type { EngineId, ThinkInfo } from '../engine/types'
-import { Board } from './Board'
+import type { ColumnEval, EngineId, ThinkInfo } from '../engine/types'
+import { Board, type Tone } from './Board'
 import { Button, Segmented, Toggle } from './controls'
-import { sleep, useEngineClient } from './hooks'
-import { ENGINE_META } from './engines'
+import { ENGINE_META, evalTone, formatOutcome } from './engines'
 import { EvalStrip } from './EvalStrip'
 import { canPlay, replay } from './game'
-import { MindPanel } from './MindPanel'
+import { sleep, useEngineClient } from './hooks'
+import { IconRestart, IconSearch, IconUndo } from './icons'
+import { MindPanel, Thinking } from './MindPanel'
+import { motionTokens, springs } from './motion'
+import { ELO, MAX_ELO, byElo } from './ratings'
+import { QUALITY_LABEL, QUALITY_TONE, reviewMove, type ReviewItem } from './review'
 
 type Record3 = { w: number; l: number; d: number }
 const RECORD_KEY = 'victoria.record.v1'
+const LADDER = byElo(PLAYABLE)
+/** Pantalla táctil: no tiene sentido hablar de teclas. */
+const COARSE = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
 
 function loadRecord(): Partial<Record<EngineId, Record3>> {
   try {
@@ -27,9 +35,158 @@ const TIME_OPTIONS = [
   { value: 4000, label: '4 s' },
 ]
 
+const tints = (cols: (ColumnEval | null)[] | undefined | null): (Tone | null)[] | null => (cols ? cols.map((ev) => (ev ? evalTone(ev) : null)) : null)
+
+// ---------------------------------------------------------------- rivales
+
+function RivalRail({ rival, record, onChoose }: { rival: EngineId; record: Partial<Record<EngineId, Record3>>; onChoose: (id: EngineId) => void }) {
+  const reduce = useReducedMotion()
+  return (
+    <div>
+      <div className="mb-2 flex items-baseline justify-between px-3 text-[13px] text-mist">
+        <h2>Elige rival</h2>
+        <span title="Elo medido en el torneo del Laboratorio">Elo</span>
+      </div>
+      <ol className="space-y-0.5">
+        {LADDER.map((id, i) => {
+          const m = ENGINE_META[id]
+          const r = record[id]
+          const active = id === rival
+          return (
+            <li key={id}>
+              <button
+                type="button"
+                onClick={() => onChoose(id)}
+                aria-pressed={active}
+                aria-label={`${m.name}, ${m.technique}, Elo ${ELO[id]}${r ? `. Tu marca: ${r.w} ganadas, ${r.l} perdidas, ${r.d} tablas` : ''}`}
+                className="group relative flex w-full items-center gap-3 rounded-[14px] px-3 py-2.5 text-left transition-[background-color] duration-150 hover:bg-ink-2"
+              >
+                {active && (
+                  <motion.span
+                    layoutId="rival-pill"
+                    className="absolute inset-0 rounded-[14px] bg-ink-3 ring-1 ring-white/[0.06]"
+                    transition={reduce ? { duration: 0 } : springs.snappy}
+                  />
+                )}
+                <span
+                  className={`tabular relative grid size-7 shrink-0 place-items-center rounded-full font-display text-xs transition-colors duration-150 ${active ? 'bg-amber text-ink' : 'bg-ink-3 text-mist group-hover:text-paper'}`}
+                >
+                  {i + 1}
+                </span>
+                <span className="relative min-w-0 flex-1">
+                  <span className="flex items-center gap-2">
+                    <span className="truncate text-sm font-medium">{m.name}</span>
+                    {r && (
+                      <span className="tabular shrink-0 rounded-md bg-white/[0.06] px-1.5 text-[11px] text-mist" title="Tus victorias, derrotas y tablas contra este rival">
+                        {r.w}–{r.l}
+                        {r.d ? `–${r.d}` : ''}
+                      </span>
+                    )}
+                    <span className={`tabular ml-auto shrink-0 text-xs ${active ? 'text-amber' : 'text-mist'}`}>{ELO[id]}</span>
+                  </span>
+                  <span className="block truncate text-xs text-mist">{m.technique}</span>
+                  {/* fuerza relativa: Elo del torneo */}
+                  <span className="mt-1.5 block h-[3px] overflow-hidden rounded-full bg-white/[0.06]">
+                    <span
+                      className={`block h-full origin-left rounded-full transition-colors duration-200 ${active ? 'bg-amber' : 'bg-mist/45'}`}
+                      style={{ transform: `scaleX(${Math.max(0.02, ELO[id] / MAX_ELO)})` }}
+                    />
+                  </span>
+                </span>
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+    </div>
+  )
+}
+
+function RivalChips({ rival, onChoose }: { rival: EngineId; onChoose: (id: EngineId) => void }) {
+  return (
+    <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Elige rival">
+      {LADDER.map((id) => {
+        const active = id === rival
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={() => onChoose(id)}
+            aria-pressed={active}
+            className={`flex shrink-0 items-center gap-2 rounded-full px-3.5 py-2 text-sm transition-colors duration-150 ${
+              active ? 'bg-paper font-medium text-ink' : 'bg-ink-2 text-mist ring-1 ring-white/[0.06]'
+            }`}
+          >
+            {ENGINE_META[id].name}
+            <span className={`tabular text-xs ${active ? 'text-ink/60' : 'text-haze'}`}>{ELO[id]}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- partida
+
+function PlayerTag({ name, dot, active, align }: { name: string; dot: string; active: boolean; align: 'left' | 'right' }) {
+  return (
+    <span
+      className={`flex min-w-0 items-center gap-2 rounded-full py-1 pr-3 pl-1.5 text-sm transition-[background-color,color] duration-200 ${
+        active ? 'bg-ink-3 text-paper ring-1 ring-white/[0.08]' : 'text-mist'
+      } ${align === 'right' ? 'flex-row-reverse pr-1.5 pl-3' : ''}`}
+    >
+      <span className={`size-5 shrink-0 rounded-full ${dot} ${active ? 'shadow-[0_0_0_3px_rgb(255_255_255/0.08)]' : 'opacity-70'}`} />
+      <span className="truncate font-medium">{name}</span>
+    </span>
+  )
+}
+
+function MoveList({ moves, items, cursor, onSelect }: { moves: number[]; items: (ReviewItem | null)[] | null; cursor: number | null; onSelect?: (i: number) => void }) {
+  const ref = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    // desplaza solo la lista, nunca la página
+    const list = ref.current
+    const el = list?.querySelector<HTMLElement>('[data-current="true"]') ?? (list?.lastElementChild as HTMLElement | null)
+    if (!list || !el) return
+    const top = el.offsetTop - list.offsetTop
+    if (top < list.scrollTop || top + el.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top - list.clientHeight / 2
+  }, [moves.length, cursor])
+
+  return (
+    <ol ref={ref} className="no-scrollbar flex max-h-40 flex-wrap content-start gap-1.5 overflow-y-auto" aria-label="Jugadas de la partida">
+      {moves.map((c, i) => {
+        const it = items?.[i]
+        const current = cursor === i
+        const tone = it ? QUALITY_TONE[it.quality] : null
+        return (
+          <li key={i} data-current={current}>
+            <button
+              type="button"
+              disabled={!onSelect}
+              onClick={() => onSelect?.(i)}
+              title={it ? `Jugada ${i + 1}: ${QUALITY_LABEL[it.quality]}` : `Jugada ${i + 1}: columna ${c + 1}`}
+              className={`tabular relative flex h-8 items-center gap-1.5 rounded-[10px] pr-2.5 pl-1.5 text-xs transition-[background-color,box-shadow] duration-150 ${
+                current ? 'bg-ink-4 ring-2 ring-paper/70' : 'bg-ink/70 ring-1 ring-white/[0.05] enabled:hover:bg-ink-3'
+              }`}
+            >
+              <span className={`size-4 rounded-full ${i % 2 === 0 ? 'bg-red' : 'bg-amber'}`} />
+              <span className="text-mist">{i + 1}.</span>
+              <span className="font-semibold">{c + 1}</span>
+              {tone === 'loss' && <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-loss ring-2 ring-ink-2" />}
+            </button>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+// ---------------------------------------------------------------- página
+
 export function PlayPage() {
   const ai = useEngineClient()
-  const hintClient = useEngineClient()
+  const helper = useEngineClient()
+  const reduce = useReducedMotion()
 
   const [rival, setRival] = useState<EngineId>('v5')
   const [humanSide, setHumanSide] = useState<0 | 1>(0)
@@ -40,26 +197,41 @@ export function PlayPage() {
   const [hints, setHints] = useState(false)
   const [hintInfo, setHintInfo] = useState<ThinkInfo | null>(null)
   const [record, setRecord] = useState(loadRecord)
+  const [review, setReview] = useState<(ReviewItem | null)[] | null>(null)
+  const [cursor, setCursor] = useState<number | null>(null)
+  const [engineError, setEngineError] = useState<string | null>(null)
+  const [retry, setRetry] = useState(0)
   const recorded = useRef(false)
 
   const game = useMemo(() => replay(moves), [moves])
-  const humanTurn = game.winner === null && game.toMove === humanSide
+  const over = game.winner !== null
+  const reviewing = review !== null && cursor !== null
+  const humanTurn = !over && game.toMove === humanSide
   const meta = ENGINE_META[rival]
+
+  const stopReview = useCallback(() => {
+    helper.cancel()
+    setReview(null)
+    setCursor(null)
+  }, [helper])
 
   const newGame = useCallback(() => {
     ai.cancel()
-    hintClient.cancel()
+    helper.cancel()
     ai.newGame()
     recorded.current = false
     setMoves([])
     setAiInfo(null)
     setHintInfo(null)
     setThinking(false)
-  }, [ai, hintClient])
+    setReview(null)
+    setCursor(null)
+    setEngineError(null)
+  }, [ai, helper])
 
   // turno de la IA
   useEffect(() => {
-    if (game.winner !== null || game.toMove === humanSide) return
+    if (over || game.toMove === humanSide) return
     let alive = true
     setThinking(true)
     const t0 = performance.now()
@@ -71,28 +243,33 @@ export function PlayPage() {
         setThinking(false)
         setMoves((m) => [...m, res.move])
       })
-      .catch(() => {})
+      .catch((err) => {
+        if (!alive || isCancelled(err)) return
+        setThinking(false)
+        console.error(err)
+        setEngineError(`${ENGINE_META[rival].name} no pudo calcular su jugada.`)
+      })
     return () => {
       alive = false
       ai.cancel()
       setThinking(false)
     }
-  }, [ai, moves, humanSide, rival, timeMs, game.winner, game.toMove])
+  }, [ai, moves, humanSide, rival, timeMs, over, game.toMove, retry])
 
   // pistas del Oráculo para el humano
   useEffect(() => {
     setHintInfo(null)
     if (!hints || !humanTurn) return
     let alive = true
-    hintClient
+    helper
       .think('oracle', moves, 1200, (info) => alive && setHintInfo(info))
       .then((res) => alive && setHintInfo(res.info))
       .catch(() => {})
     return () => {
       alive = false
-      hintClient.cancel()
+      helper.cancel()
     }
-  }, [hintClient, hints, humanTurn, moves])
+  }, [helper, hints, humanTurn, moves])
 
   // registrar el resultado
   useEffect(() => {
@@ -109,6 +286,35 @@ export function PlayPage() {
     })
   }, [game.winner, humanSide, rival])
 
+  // revisión: flechas para moverse entre jugadas
+  useEffect(() => {
+    if (!reviewing) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') setCursor((c) => Math.max(0, (c ?? 0) - 1))
+      if (e.key === 'ArrowRight') setCursor((c) => Math.min(moves.length - 1, (c ?? 0) + 1))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [reviewing, moves.length])
+
+  const startReview = async () => {
+    const all = moves.slice()
+    const items: (ReviewItem | null)[] = all.map(() => null)
+    setReview(items.slice())
+    setCursor(all.length - 1)
+    try {
+      for (let i = 0; i < all.length; i++) {
+        items[i] = await reviewMove(helper, all, i, 700)
+        setReview(items.slice())
+      }
+      // saltar al primer error tuyo, si lo hubo
+      const firstError = items.findIndex((it, i) => i % 2 === humanSide && it?.quality === 'error')
+      if (firstError >= 0) setCursor(firstError)
+    } catch {
+      /* revisión cancelada */
+    }
+  }
+
   const play = useCallback(
     (col: number) => {
       if (!humanTurn || !canPlay(game, col)) return
@@ -119,9 +325,9 @@ export function PlayPage() {
 
   const undo = () => {
     ai.cancel()
+    stopReview()
     recorded.current = false
     setMoves((m) => {
-      // volver al último turno del humano
       let k = m.length
       do k--
       while (k >= 0 && k % 2 !== humanSide)
@@ -139,122 +345,224 @@ export function PlayPage() {
     newGame()
   }
 
-  const last = moves.length ? moves[moves.length - 1] : null
-  const lastMove: [number, number] | null = last === null ? null : [game.heights[last] - 1, last]
-  const humanMoves = moves.filter((_, i) => i % 2 === humanSide).length
+  // ---- lo que se muestra (partida en vivo o una jugada de la revisión)
+  const shown = reviewing ? moves.slice(0, cursor + 1) : moves
+  const view = reviewing ? replay(shown) : game
+  const last = shown.length ? shown[shown.length - 1] : null
+  const lastMove: [number, number] | null = last === null ? null : [view.heights[last] - 1, last]
+  const item = reviewing ? review[cursor] : null
 
   const showHint = hints && humanTurn
-  const strip = showHint ? hintInfo : aiInfo
-  const stripBest = strip?.bestMove
+  const stripInfo = reviewing ? item : showHint ? hintInfo : rival === 'random' ? null : aiInfo
+  const tint = reviewing ? tints(item?.columns) : showHint ? tints(hintInfo?.columns) : null
+  const mark = reviewing && item && lastMove ? { r: lastMove[0], c: lastMove[1], tone: QUALITY_TONE[item.quality] } : null
+
+  const humanMoves = moves.filter((_, i) => i % 2 === humanSide).length
+  const youDot = humanSide === 0 ? 'bg-red' : 'bg-amber'
+  const aiDot = humanSide === 0 ? 'bg-amber' : 'bg-red'
 
   let status: string
-  if (game.winner === -1) status = 'Tablas. Nadie consiguió cuatro en línea.'
-  else if (game.winner !== null) status = game.winner === humanSide ? `Ganaste. Le ganaste a ${meta.name}.` : `Ganó ${meta.name}.`
-  else if (humanTurn) status = moves.length === 0 ? 'Empiezas tú. Haz clic en una columna o usa las teclas 1 a 7.' : 'Tu turno.'
+  if (game.winner === -1) status = 'Tablas: nadie consiguió cuatro en línea.'
+  else if (over) status = game.winner === humanSide ? `Ganaste. Le ganaste a ${meta.name}.` : `Ganó ${meta.name}.`
+  else if (humanTurn) status = moves.length === 0 ? (COARSE ? 'Empiezas tú. Toca una columna.' : 'Empiezas tú. Elige una columna o usa las teclas 1 a 7.') : 'Tu turno.'
   else status = `${meta.name} está pensando…`
 
-  const youColor = humanSide === 0 ? 'bg-red' : 'bg-amber'
-  const aiColor = humanSide === 0 ? 'bg-amber' : 'bg-red'
+  let stripCaption = ''
+  if (reviewing) stripCaption = 'Lo que veía el Oráculo antes de esta jugada'
+  else if (showHint) stripCaption = 'Lo que ve el Oráculo para ti'
+  else if (aiInfo && rival !== 'random') stripCaption = `Cómo evalúa ${meta.name} cada columna`
+
+  // resumen de la revisión
+  const done = review?.filter(Boolean).length ?? 0
+  const yours = review?.filter((it, i) => it && i % 2 === humanSide) ?? []
+  const yourErrors = yours.filter((it) => it?.quality === 'error').length
+  const theirErrors = review?.filter((it, i) => it && i % 2 !== humanSide && it.quality === 'error').length ?? 0
+
+  const reviewCaption = (() => {
+    if (!reviewing) return null
+    const who = cursor % 2 === humanSide ? 'Tú jugaste' : `${meta.name} jugó`
+    const col = moves[cursor] + 1
+    if (!item) return `Jugada ${cursor + 1}. ${who} la columna ${col}. Analizando…`
+    const chosen = formatOutcome(item.chosen)
+    const best = formatOutcome(item.best)
+    if (item.quality === 'error' && item.bestMove !== undefined)
+      return `Jugada ${cursor + 1}. ${who} la columna ${col}: ${chosen?.toLowerCase()}. La mejor era la ${item.bestMove + 1}: ${best?.toLowerCase()}.`
+    if (item.quality === 'precisa') return `Jugada ${cursor + 1}. ${who} la columna ${col}: ${chosen?.toLowerCase()}. Jugada precisa.`
+    return `Jugada ${cursor + 1}. ${who} la columna ${col}. El Oráculo no alcanzó a resolver esta posición.`
+  })()
+
+  const r = record[rival]
 
   return (
-    <div className="mx-auto grid max-w-[1320px] gap-6 px-4 pb-16 sm:px-6 lg:grid-cols-[260px_minmax(0,1fr)_300px] lg:gap-8">
-      {/* ---------- rivales ---------- */}
-      <aside className="order-2 lg:order-1">
-        <h2 className="mb-3 font-display text-sm font-medium">Elige rival</h2>
-        <ol className="space-y-1">
-          {PLAYABLE.map((id, i) => {
-            const m = ENGINE_META[id]
-            const r = record[id]
-            const active = id === rival
-            return (
-              <li key={id}>
-                <button
-                  type="button"
-                  onClick={() => chooseRival(id)}
-                  aria-current={active}
-                  className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
-                    active ? 'bg-ink-3' : 'hover:bg-ink-2'
-                  }`}
-                >
-                  <span className={`tabular grid size-7 shrink-0 place-items-center rounded-full font-display text-xs ${active ? 'bg-amber text-ink' : 'bg-ink-3 text-mist group-hover:text-paper'}`}>
-                    {i + 1}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{m.name}</span>
-                    <span className="block truncate text-xs text-mist">{m.technique}</span>
-                  </span>
-                  {r && (
-                    <span className="tabular shrink-0 text-xs text-mist" title="Tus victorias, derrotas y tablas">
-                      {r.w}–{r.l}
-                      {r.d ? `–${r.d}` : ''}
-                    </span>
-                  )}
-                </button>
-              </li>
-            )
-          })}
-        </ol>
-        <p className="mt-4 text-sm leading-relaxed text-mist">{meta.blurb}</p>
+    <div className="mx-auto grid max-w-[1400px] gap-6 px-4 pt-5 pb-16 sm:px-6 lg:grid-cols-[290px_minmax(0,1fr)_330px] lg:gap-8 lg:pt-8">
+      {/* ---------- título y rivales (escritorio) ---------- */}
+      <aside className="hidden lg:block">
+        <h1 className="font-display text-[1.45rem] leading-[1.15] font-semibold tracking-tight">Juega contra seis generaciones de IA</h1>
+        <p className="mt-3 text-[15px] leading-relaxed text-mist">
+          Desde un MCTS escrito en clase hasta un solver que resuelve el juego. Sobre el tablero ves cómo evalúa cada columna.
+        </p>
+        <div className="mt-7">
+          <RivalRail rival={rival} record={record} onChoose={chooseRival} />
+        </div>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.p
+            key={rival}
+            className="mt-4 px-3 text-sm leading-relaxed text-mist"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: motionTokens.duration.fast }}
+          >
+            {meta.blurb}
+          </motion.p>
+        </AnimatePresence>
       </aside>
 
       {/* ---------- tablero ---------- */}
-      <section className="order-1 lg:order-2" aria-label="Partida">
-        <div className="mb-3 flex items-center justify-between gap-4 text-sm">
-          <span className="flex items-center gap-2">
-            <span className={`size-3 rounded-full ${youColor}`} /> Tú
-          </span>
-          <span className="text-xs text-mist">
-            {showHint ? 'Lo que ve el Oráculo para ti' : aiInfo ? `Cómo evalúa ${meta.name} cada columna` : ''}
-          </span>
-          <span className="flex items-center gap-2">
-            {meta.name} <span className={`size-3 rounded-full ${aiColor}`} />
-          </span>
+      <section aria-label="Partida" className="min-w-0">
+        <div className="mb-4 lg:hidden">
+          <h1 className="font-display text-2xl leading-tight font-semibold tracking-tight">Juega contra seis generaciones de IA</h1>
+          <div className="mt-3">
+            <RivalChips rival={rival} onChoose={chooseRival} />
+          </div>
         </div>
 
-        <EvalStrip columns={strip?.columns ?? Array(7).fill(null)} best={stripBest} dim={!showHint && !thinking && humanTurn} />
+        <div className="@container mx-auto w-full" style={{ maxWidth: 'max(300px, calc((100dvh - 250px) * 1.03))' }}>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <PlayerTag name="Tú" dot={youDot} active={!reviewing && humanTurn} align="left" />
+            <span className="hidden min-w-0 truncate text-center text-xs text-mist @lg:block">{stripCaption}</span>
+            <PlayerTag name={meta.name} dot={aiDot} active={!reviewing && !over && !humanTurn} align="right" />
+          </div>
 
-        <div className="relative -mt-2">
-          <Board
-            grid={game.grid}
-            heights={game.heights}
-            lastMove={lastMove}
-            line={game.line}
-            interactive={humanTurn ? (humanSide === 0 ? 1 : 2) : null}
-            onPlay={play}
-          />
-          <AnimatePresence>
-            {game.winner !== null && (
+          <AnimatePresence mode="wait" initial={false}>
+            {over && !reviewing ? (
               <motion.div
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ delay: 0.9, duration: 0.3 }}
-                className="absolute inset-x-0 bottom-6 mx-auto flex w-fit flex-wrap items-center justify-center gap-3 rounded-2xl bg-ink/90 px-5 py-3 shadow-2xl backdrop-blur"
+                key="result"
+                initial={reduce ? { opacity: 0 } : { opacity: 0, y: motionTokens.distance.md, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, transition: { duration: motionTokens.duration.fast } }}
+                transition={{ ...springs.gentle, delay: 0.7 }}
+                className="surface flex flex-col items-center gap-3 px-4 py-3 text-center @lg:h-[100px] @lg:flex-row @lg:justify-between @lg:px-5 @lg:py-0 @lg:text-left"
               >
-                <span className="font-display text-base">{status}</span>
-                <Button variant="primary" onClick={newGame}>
-                  Jugar otra vez
-                </Button>
+                <div className="min-w-0">
+                  <p className={`font-display text-2xl font-semibold tracking-tight ${game.winner === -1 ? 'text-draw' : game.winner === humanSide ? 'text-win' : 'text-loss'}`}>
+                    {game.winner === -1 ? 'Tablas' : game.winner === humanSide ? 'Ganaste' : `Ganó ${meta.name}`}
+                  </p>
+                  <p className="tabular mt-0.5 text-sm text-mist">
+                    En {moves.length} jugadas{r ? `. Vas ${r.w}–${r.l}${r.d ? `–${r.d}` : ''} contra ${meta.name}` : ''}.
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-wrap justify-center gap-2">
+                  <Button variant="primary" onClick={newGame} icon={<IconRestart className="size-4" />}>
+                    Revancha
+                  </Button>
+                  <Button onClick={startReview} icon={<IconSearch className="size-4" />}>
+                    Revisar con el Oráculo
+                  </Button>
+                </div>
+              </motion.div>
+            ) : (
+              <motion.div key="strip" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: motionTokens.duration.fast }}>
+                <EvalStrip columns={stripInfo?.columns ?? null} best={stripInfo?.bestMove} dim={!reviewing && !showHint && !thinking && humanTurn} />
               </motion.div>
             )}
           </AnimatePresence>
-        </div>
 
-        <p className="mt-3 min-h-6 text-center text-sm text-mist" role="status">
-          {game.winner === null ? status : ''}
-        </p>
+          <div className="relative mt-1">
+            <Board
+              grid={view.grid}
+              heights={view.heights}
+              lastMove={lastMove}
+              line={reviewing ? view.line : game.line}
+              interactive={!reviewing && humanTurn ? (humanSide === 0 ? 1 : 2) : null}
+              onPlay={play}
+              tint={tint}
+              mark={mark}
+            />
+          </div>
+
+          {engineError && (
+            <div role="alert" className="mt-3 flex flex-wrap items-center justify-center gap-3 rounded-[14px] bg-loss/10 px-4 py-3 text-sm text-loss ring-1 ring-loss/25">
+              <span>{engineError} La partida sigue guardada.</span>
+              <Button
+                onClick={() => {
+                  setEngineError(null)
+                  setRetry((n) => n + 1)
+                }}
+                icon={<IconRestart className="size-4" />}
+              >
+                Reintentar
+              </Button>
+            </div>
+          )}
+          <div className="mt-3 min-h-12 text-center text-sm" role="status">
+            {reviewing ? <p className="text-paper/90">{reviewCaption}</p> : <p className="text-mist">{over ? '' : status}</p>}
+            {over && !reviewing && <span className="sr-only">{status}</span>}
+          </div>
+        </div>
       </section>
 
-      {/* ---------- mente de la IA + controles ---------- */}
-      <aside className="order-3 space-y-4">
-        <MindPanel
-          title={`Mente de ${meta.name}`}
-          info={aiInfo}
-          thinking={thinking}
-          mover={1 - humanSide}
-          emptyText={humanSide === 0 ? 'Haz tu primera jugada y verás cómo analiza el tablero.' : 'Analizando la apertura…'}
-        />
-        <div className="space-y-4 rounded-2xl border border-white/8 p-5">
+      {/* ---------- mente de la IA, jugadas y ajustes ---------- */}
+      <aside className="space-y-4">
+        {reviewing ? (
+          <section className="surface p-5" aria-label="Revisión de la partida">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-display text-sm font-medium">Revisión del Oráculo</h2>
+              {done < moves.length && <Thinking />}
+            </div>
+            <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/[0.06]">
+              <div className="h-full origin-left bg-win/80 transition-transform duration-300" style={{ transform: `scaleX(${done / Math.max(1, moves.length)})` }} />
+            </div>
+            <dl className="mt-4 grid grid-cols-2 gap-3">
+              <div className="rounded-[14px] bg-ink/70 p-3">
+                <dt className="text-[13px] text-mist">Tus errores</dt>
+                <dd className={`tabular font-display text-2xl font-semibold ${yourErrors ? 'text-loss' : 'text-win'}`}>{yourErrors}</dd>
+              </div>
+              <div className="rounded-[14px] bg-ink/70 p-3">
+                <dt className="truncate text-[13px] text-mist">Errores de {meta.name}</dt>
+                <dd className={`tabular font-display text-2xl font-semibold ${theirErrors ? 'text-loss' : 'text-win'}`}>{theirErrors}</dd>
+              </div>
+            </dl>
+            <p className="mt-3 text-[13px] leading-relaxed text-mist">
+              Una jugada es un error si empeora el resultado que garantizaba la posición: de ganar a empatar o perder, o de empatar a perder. Usa las flechas del teclado para
+              moverte.
+            </p>
+            <div className="mt-4 flex gap-2">
+              <Button onClick={() => setCursor((c) => Math.max(0, (c ?? 0) - 1))} disabled={cursor === 0} className="flex-1">
+                Anterior
+              </Button>
+              <Button onClick={() => setCursor((c) => Math.min(moves.length - 1, (c ?? 0) + 1))} disabled={cursor === moves.length - 1} className="flex-1">
+                Siguiente
+              </Button>
+            </div>
+            <Button variant="quiet" onClick={stopReview} className="mt-2 w-full">
+              Volver al resultado
+            </Button>
+          </section>
+        ) : (
+          <MindPanel
+            title={`Mente de ${meta.name}`}
+            dot={aiDot}
+            info={aiInfo}
+            thinking={thinking}
+            budgetMs={timeMs}
+            mover={1 - humanSide}
+            emptyText={
+              humanSide === 0
+                ? 'Haz tu primera jugada y verás aquí cómo analiza el tablero: cuántas posiciones revisa, qué tan lejos ve y qué línea espera.'
+                : 'Preparando la primera jugada…'
+            }
+          />
+        )}
+
+        {moves.length > 0 && (
+          <section className="surface p-5" aria-label="Jugadas">
+            <h2 className="mb-3 font-display text-sm font-medium">Jugadas</h2>
+            <MoveList moves={moves} items={review} cursor={reviewing ? cursor : null} onSelect={reviewing ? setCursor : undefined} />
+          </section>
+        )}
+
+        <section className="surface space-y-5 p-5" aria-label="Ajustes de la partida">
           <Segmented<0 | 1>
             label="¿Quién empieza?"
             value={humanSide}
@@ -265,16 +573,16 @@ export function PlayPage() {
             ]}
           />
           <Segmented label="Tiempo para pensar" value={timeMs} onChange={setTimeMs} options={TIME_OPTIONS} />
-          <Toggle label="Ver lo que ve el Oráculo" checked={hints} onChange={setHints} />
-          <div className="flex gap-2 pt-1">
-            <Button onClick={undo} disabled={humanMoves === 0}>
+          <Toggle label="Ver lo que ve el Oráculo" hint="Pistas exactas en tu turno" checked={hints} onChange={setHints} />
+          <div className="flex gap-2">
+            <Button onClick={undo} disabled={humanMoves === 0 || thinking} icon={<IconUndo className="size-4" />} className="flex-1">
               Deshacer
             </Button>
-            <Button onClick={newGame} disabled={moves.length === 0}>
-              Nueva partida
+            <Button onClick={newGame} disabled={moves.length === 0} icon={<IconRestart className="size-4" />} className="flex-1">
+              Nueva
             </Button>
           </div>
-        </div>
+        </section>
       </aside>
     </div>
   )
