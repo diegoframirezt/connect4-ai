@@ -1,0 +1,68 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/unbounded';
+@import '@fontsource-variable/figtree';
+
+@theme {
+  --color-ink: #0e1430;
+  --color-ink-2: #151d42;
+  --color-ink-3: #1f2857;
+  --color-board: #1c2c8c;
+  --color-board-edge: #2a3db0;
+  --color-paper: #eef0fa;
+  --color-mist: #8d96c2;
+  --color-haze: #5a6394;
+  --color-red: #f2493d;
+  --color-amber: #f7b928;
+  --color-win: #45e0a8;
+  --color-draw: #a3abd6;
+  --color-loss: #ff6b8b;
+
+  --font-display: 'Unbounded Variable', system-ui, sans-serif;
+  --font-sans: 'Figtree Variable', system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background:
+    radial-gradient(1200px 600px at 50% -200px, #1b2a7a55, transparent 70%),
+    var(--color-ink);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-amber);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

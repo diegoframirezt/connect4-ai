@@ -1,0 +1,391 @@
+{
+ "generatedAt": "2026-12-09",
+ "timeMs": 300,
+ "openings": 49,
+ "gamesPerPair": 98,
+ "totalGames": 2744,
+ "avgGameLength": 24.459183673469386,
+ "engines": [
+  "random",
+  "v0-original",
+  "v0",
+  "v4-original",
+  "v4",
+  "v5",
+  "minimax",
+  "oracle"
+ ],
+ "elo": {
+  "random": 0,
+  "v0-original": 551,
+  "v0": 1153,
+  "v4-original": 647,
+  "v4": 817,
+  "v5": 1321,
+  "minimax": 1219,
+  "oracle": 1385
+ },
+ "pairs": {
+  "random|v0-original": {
+   "w": 0,
+   "d": 0,
+   "l": 98
+  },
+  "random|v0": {
+   "w": 0,
+   "d": 0,
+   "l": 98
+  },
+  "random|v4-original": {
+   "w": 4,
+   "d": 0,
+   "l": 94
+  },
+  "random|v4": {
+   "w": 0,
+   "d": 0,
+   "l": 98
+  },
+  "random|v5": {
+   "w": 0,
+   "d": 0,
+   "l": 98
+  },
+  "random|minimax": {
+   "w": 0,
+   "d": 0,
+   "l": 98
+  },
+  "random|oracle": {
+   "w": 0,
+   "d": 0,
+   "l": 98
+  },
+  "v0-original|random": {
+   "w": 98,
+   "d": 0,
+   "l": 0
+  },
+  "v0-original|v0": {
+   "w": 0,
+   "d": 0,
+   "l": 98
+  },
+  "v0-original|v4-original": {
+   "w": 48,
+   "d": 1,
+   "l": 49
+  },
+  "v0-original|v4": {
+   "w": 5,
+   "d": 2,
+   "l": 91
+  },
+  "v0-original|v5": {
+   "w": 0,
+   "d": 0,
+   "l": 98
+  },
+  "v0-original|minimax": {
+   "w": 0,
+   "d": 0,
+   "l": 98
+  },
+  "v0-original|oracle": {
+   "w": 0,
+   "d": 0,
+   "l": 98
+  },
+  "v0|random": {
+   "w": 98,
+   "d": 0,
+   "l": 0
+  },
+  "v0|v0-original": {
+   "w": 98,
+   "d": 0,
+   "l": 0
+  },
+  "v0|v4-original": {
+   "w": 97,
+   "d": 0,
+   "l": 1
+  },
+  "v0|v4": {
+   "w": 83,
+   "d": 1,
+   "l": 14
+  },
+  "v0|v5": {
+   "w": 22,
+   "d": 3,
+   "l": 73
+  },
+  "v0|minimax": {
+   "w": 39,
+   "d": 5,
+   "l": 54
+  },
+  "v0|oracle": {
+   "w": 16,
+   "d": 5,
+   "l": 77
+  },
+  "v4-original|random": {
+   "w": 94,
+   "d": 0,
+   "l": 4
+  },
+  "v4-original|v0-original": {
+   "w": 49,
+   "d": 1,
+   "l": 48
+  },
+  "v4-original|v0": {
+   "w": 1,
+   "d": 0,
+   "l": 97
+  },
+  "v4-original|v4": {
+   "w": 19,
+   "d": 49,
+   "l": 30
+  },
+  "v4-original|v5": {
+   "w": 0,
+   "d": 6,
+   "l": 92
+  },
+  "v4-original|minimax": {
+   "w": 0,
+   "d": 2,
+   "l": 96
+  },
+  "v4-original|oracle": {
+   "w": 2,
+   "d": 2,
+   "l": 94
+  },
+  "v4|random": {
+   "w": 98,
+   "d": 0,
+   "l": 0
+  },
+  "v4|v0-original": {
+   "w": 91,
+   "d": 2,
+   "l": 5
+  },
+  "v4|v0": {
+   "w": 14,
+   "d": 1,
+   "l": 83
+  },
+  "v4|v4-original": {
+   "w": 30,
+   "d": 49,
+   "l": 19
+  },
+  "v4|v5": {
+   "w": 0,
+   "d": 12,
+   "l": 86
+  },
+  "v4|minimax": {
+   "w": 3,
+   "d": 5,
+   "l": 90
+  },
+  "v4|oracle": {
+   "w": 5,
+   "d": 5,
+   "l": 88
+  },
+  "v5|random": {
+   "w": 98,
+   "d": 0,
+   "l": 0
+  },
+  "v5|v0-original": {
+   "w": 98,
+   "d": 0,
+   "l": 0
+  },
+  "v5|v0": {
+   "w": 73,
+   "d": 3,
+   "l": 22
+  },
+  "v5|v4-original": {
+   "w": 92,
+   "d": 6,
+   "l": 0
+  },
+  "v5|v4": {
+   "w": 86,
+   "d": 12,
+   "l": 0
+  },
+  "v5|minimax": {
+   "w": 58,
+   "d": 20,
+   "l": 20
+  },
+  "v5|oracle": {
+   "w": 31,
+   "d": 7,
+   "l": 60
+  },
+  "minimax|random": {
+   "w": 98,
+   "d": 0,
+   "l": 0
+  },
+  "minimax|v0-original": {
+   "w": 98,
+   "d": 0,
+   "l": 0
+  },
+  "minimax|v0": {
+   "w": 54,
+   "d": 5,
+   "l": 39
+  },
+  "minimax|v4-original": {
+   "w": 96,
+   "d": 2,
+   "l": 0
+  },
+  "minimax|v4": {
+   "w": 90,
+   "d": 5,
+   "l": 3
+  },
+  "minimax|v5": {
+   "w": 20,
+   "d": 20,
+   "l": 58
+  },
+  "minimax|oracle": {
+   "w": 21,
+   "d": 13,
+   "l": 64
+  },
+  "oracle|random": {
+   "w": 98,
+   "d": 0,
+   "l": 0
+  },
+  "oracle|v0-original": {
+   "w": 98,
+   "d": 0,
+   "l": 0
+  },
+  "oracle|v0": {
+   "w": 77,
+   "d": 5,
+   "l": 16
+  },
+  "oracle|v4-original": {
+   "w": 94,
+   "d": 2,
+   "l": 2
+  },
+  "oracle|v4": {
+   "w": 88,
+   "d": 5,
+   "l": 5
+  },
+  "oracle|v5": {
+   "w": 60,
+   "d": 7,
+   "l": 31
+  },
+  "oracle|minimax": {
+   "w": 64,
+   "d": 13,
+   "l": 21
+  }
+ },
+ "asFirst": {
+  "random": {
+   "w": 3,
+   "d": 0,
+   "l": 340
+  },
+  "v0-original": {
+   "w": 82,
+   "d": 1,
+   "l": 260
+  },
+  "v0": {
+   "w": 227,
+   "d": 4,
+   "l": 112
+  },
+  "v4-original": {
+   "w": 93,
+   "d": 33,
+   "l": 217
+  },
+  "v4": {
+   "w": 129,
+   "d": 41,
+   "l": 173
+  },
+  "v5": {
+   "w": 276,
+   "d": 4,
+   "l": 63
+  },
+  "minimax": {
+   "w": 236,
+   "d": 37,
+   "l": 70
+  },
+  "oracle": {
+   "w": 292,
+   "d": 18,
+   "l": 33
+  }
+ },
+ "theory": {
+  "win": 27,
+  "draw": 12,
+  "loss": 8
+ },
+ "accuracy": {
+  "random": {
+   "games": 658,
+   "drops": 409
+  },
+  "v0-original": {
+   "games": 658,
+   "drops": 316
+  },
+  "v0": {
+   "games": 658,
+   "drops": 124
+  },
+  "v4-original": {
+   "games": 658,
+   "drops": 292
+  },
+  "v4": {
+   "games": 658,
+   "drops": 239
+  },
+  "v5": {
+   "games": 658,
+   "drops": 55
+  },
+  "minimax": {
+   "games": 658,
+   "drops": 94
+  },
+  "oracle": {
+   "games": 658,
+   "drops": 25
+  }
+ }
+}
