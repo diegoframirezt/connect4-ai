@@ -214,26 +214,31 @@ export function ArenaPage() {
 
         <Reveal as="section" className="order-1 min-w-0 tablet:col-span-2 lg:order-2 short:col-start-1 short:row-span-3 short:row-start-1" aria-label="Partida entre motores">
           <div className="mx-auto w-full [--chrome:330px] sm:[--chrome:430px] lg:[--chrome:330px] short:[--chrome:190px]" style={{ maxWidth: BOARD_FIT }}>
-            {/* marcador */}
-            <div
-              className="mb-3 short:mb-1.5 flex items-center justify-between gap-3"
-              aria-label={`Marcador: ${names[0]} ${tally.red}, tablas ${tally.draw}, ${names[1]} ${tally.amber}`}
-            >
-              <span className="flex min-w-0 items-center gap-2 text-sm">
-                <span className="size-4 shrink-0 rounded-full bg-red" />
-                <span className="truncate font-medium">{names[0]}</span>
-              </span>
-              <span className="tabular flex shrink-0 items-baseline gap-2.5 font-display text-2xl font-semibold">
-                <Score value={tally.red} className="text-red" />
-                <span title="Tablas">
-                  <Score value={tally.draw} className="text-base text-mist" />
+            {/*
+              marcador: nombre, puntaje, nombre en una fila. Si el tablero es angosto (menos de 20rem, p. ej. un teléfono
+              acostado) los nombres no caben junto al puntaje: van en una fila y el puntaje debajo, sin recortar nombres.
+            */}
+            <div className="@container mb-3 short:mb-1.5">
+              <div
+                className="grid grid-cols-2 items-center gap-x-3 gap-y-1 @[20rem]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
+                aria-label={`Marcador: ${names[0]} ${tally.red}, tablas ${tally.draw}, ${names[1]} ${tally.amber}`}
+              >
+                <span className="flex min-w-0 items-center gap-2 text-sm">
+                  <span className="size-4 shrink-0 rounded-full bg-red" />
+                  <span className="leading-tight font-medium text-balance">{names[0]}</span>
                 </span>
-                <Score value={tally.amber} className="text-amber" />
-              </span>
-              <span className="flex min-w-0 items-center justify-end gap-2 text-sm">
-                <span className="truncate font-medium">{names[1]}</span>
-                <span className="size-4 shrink-0 rounded-full bg-amber" />
-              </span>
+                <span className="tabular order-3 col-span-2 flex items-baseline justify-self-center gap-2.5 font-display text-2xl font-semibold @[20rem]:order-none @[20rem]:col-span-1">
+                  <Score value={tally.red} className="text-red" />
+                  <span title="Tablas">
+                    <Score value={tally.draw} className="text-base text-mist" />
+                  </span>
+                  <Score value={tally.amber} className="text-amber" />
+                </span>
+                <span className="flex min-w-0 items-center justify-end gap-2 text-right text-sm">
+                  <span className="leading-tight font-medium text-balance">{names[1]}</span>
+                  <span className="size-4 shrink-0 rounded-full bg-amber" />
+                </span>
+              </div>
             </div>
 
             <EvalStrip columns={current?.columns ?? null} best={current?.bestMove} />

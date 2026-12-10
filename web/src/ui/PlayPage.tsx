@@ -399,6 +399,7 @@ export function PlayPage() {
   const item = reviewing ? review[cursor] : null
 
   const showHint = hints && humanTurn
+  const showResult = over && !reviewing
   const stripInfo = reviewing ? item : showHint ? hintInfo : rival === 'random' ? null : aiInfo
   const tint = reviewing ? tints(item?.columns) : showHint ? tints(hintInfo?.columns) : null
   const mark = reviewing && item && lastMove ? { r: lastMove[0], c: lastMove[1], tone: QUALITY_TONE[item.quality] } : null
@@ -485,53 +486,64 @@ export function PlayPage() {
             <PlayerTag name={meta.name} dot={aiDot} active={!reviewing && !over && !humanTurn} align="right" />
           </div>
 
-          <AnimatePresence mode="wait" initial={false}>
-            {over && !reviewing ? (
-              <motion.div
-                key="result"
-                variants={{
-                  hidden: reduce ? { opacity: 0 } : { opacity: 0, y: motionTokens.distance.md, scale: motionTokens.scale.subtle },
-                  shown: {
-                    opacity: 1,
-                    y: 0,
-                    scale: 1,
-                    transition: {
-                      ...(reduce ? { duration: motionTokens.duration.fast } : springs.gentle),
-                      delay: reduce ? 0 : winSequence.card,
-                      when: 'beforeChildren',
-                      staggerChildren: motionTokens.stagger.normal,
-                    },
-                  },
-                  gone: { opacity: 0, transition: { duration: motionTokens.duration.fast } },
-                }}
-                initial="hidden"
-                animate="shown"
-                exit="gone"
-                className="surface flex flex-col items-center gap-3 px-4 py-3 text-center @lg:h-[100px] @lg:flex-row @lg:justify-between @lg:px-5 @lg:py-0 @lg:text-left"
-              >
-                <motion.div className="min-w-0" variants={resultItem(reduce)}>
-                  <p className={`font-display text-2xl font-semibold tracking-tight ${game.winner === -1 ? 'text-draw' : game.winner === humanSide ? 'text-win' : 'text-loss'}`}>
-                    {game.winner === -1 ? 'Tablas' : game.winner === humanSide ? 'Ganaste' : `Ganó ${meta.name}`}
-                  </p>
-                  <p className="tabular mt-0.5 text-sm text-mist">
-                    En {moves.length} jugadas{r ? `. Vas ${r.w}–${r.l}${r.d ? `–${r.d}` : ''} contra ${meta.name}` : ''}.
-                  </p>
-                </motion.div>
-                <motion.div className="flex shrink-0 flex-wrap justify-center gap-2" variants={resultItem(reduce)}>
-                  <Button variant="primary" onClick={newGame} icon={<IconRestart className="size-4" />}>
-                    Revancha
-                  </Button>
-                  <Button onClick={startReview} icon={<IconSearch className="size-4" />}>
-                    Revisar con el Oráculo
-                  </Button>
-                </motion.div>
-              </motion.div>
-            ) : (
-              <motion.div key="strip" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: motionTokens.duration.fast }}>
+          {/*
+            Al terminar, la tarjeta de resultado ocupa el lugar de las barras. En escritorio se superpone a las barras y a la
+            franja vacía de la ficha fantasma (al terminar no hay ficha que soltar): tiene alto de sobra y el tablero no se mueve.
+            En pantallas táctiles esa franja no existe, así que la tarjeta reemplaza a las barras en el flujo.
+          */}
+          <div className="relative z-10">
+            {!(showResult && COARSE) && (
+              // se desvanece y luego se oculta del todo (visibility): debajo de la tarjeta no debe quedar texto
+              <div className={`transition-[opacity,visibility] duration-150 ${showResult ? 'invisible opacity-0' : 'visible opacity-100'}`} aria-hidden={showResult || undefined}>
                 <EvalStrip columns={stripInfo?.columns ?? null} best={stripInfo?.bestMove} dim={!reviewing && !showHint && !thinking && humanTurn} />
-              </motion.div>
+              </div>
             )}
-          </AnimatePresence>
+            <AnimatePresence initial={false}>
+              {showResult && (
+                <motion.div
+                  key="result"
+                  variants={{
+                    hidden: reduce ? { opacity: 0 } : { opacity: 0, y: motionTokens.distance.md, scale: motionTokens.scale.subtle },
+                    shown: {
+                      opacity: 1,
+                      y: 0,
+                      scale: 1,
+                      transition: {
+                        ...(reduce ? { duration: motionTokens.duration.fast } : springs.gentle),
+                        delay: reduce ? 0 : winSequence.card,
+                        when: 'beforeChildren',
+                        staggerChildren: motionTokens.stagger.normal,
+                      },
+                    },
+                    gone: { opacity: 0, transition: { duration: motionTokens.duration.fast } },
+                  }}
+                  initial="hidden"
+                  animate="shown"
+                  exit="gone"
+                  className={`surface px-5 py-4 text-center @md:text-left ${COARSE ? '' : 'absolute inset-x-0 top-0'}`}
+                >
+                  <motion.div variants={resultItem(reduce)}>
+                    <p
+                      className={`font-display text-[22px] leading-7 font-semibold tracking-tight text-balance ${game.winner === -1 ? 'text-draw' : game.winner === humanSide ? 'text-win' : 'text-loss'}`}
+                    >
+                      {game.winner === -1 ? 'Tablas' : game.winner === humanSide ? 'Ganaste' : `Ganó ${meta.name}`}
+                    </p>
+                    <p className="tabular mt-1 text-sm text-mist">
+                      En {moves.length} jugadas{r ? `. Vas ${r.w}–${r.l}${r.d ? `–${r.d}` : ''} contra ${meta.name}` : ''}.
+                    </p>
+                  </motion.div>
+                  <motion.div className="mt-3.5 flex flex-wrap justify-center gap-2 @md:justify-start" variants={resultItem(reduce)}>
+                    <Button variant="primary" onClick={newGame} icon={<IconRestart className="size-4" />}>
+                      Revancha
+                    </Button>
+                    <Button onClick={startReview} icon={<IconSearch className="size-4" />}>
+                      Revisar con el Oráculo
+                    </Button>
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
 
           <div className="relative mt-1">
             <Board
@@ -605,12 +617,13 @@ export function PlayPage() {
                 />
               </div>
               <dl className="mt-4 grid grid-cols-2 gap-3">
-                <div className="rounded-[14px] bg-ink/70 p-3">
+                <div className="rounded-[14px] bg-ink/70 px-3.5 py-3">
                   <dt className="text-[13px] text-mist">Tus errores</dt>
                   <dd className={`tabular font-display text-2xl font-semibold ${yourErrors ? 'text-loss' : 'text-win'}`}>{yourErrors}</dd>
                 </div>
-                <div className="rounded-[14px] bg-ink/70 p-3">
-                  <dt className="truncate text-[13px] text-mist">Errores de {meta.name}</dt>
+                <div className="rounded-[14px] bg-ink/70 px-3.5 py-3">
+                  {/* el nombre puede ser largo: que baje de línea en vez de recortarse */}
+                  <dt className="text-[13px] leading-snug text-mist">Errores de {meta.name}</dt>
                   <dd className={`tabular font-display text-2xl font-semibold ${theirErrors ? 'text-loss' : 'text-win'}`}>{theirErrors}</dd>
                 </div>
               </dl>

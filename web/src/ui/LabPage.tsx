@@ -246,7 +246,8 @@ export function LabPage() {
       <div className="mx-auto max-w-[1400px] space-y-8 px-4 pb-20 sm:px-6">
         <p className="tabular -mt-2 max-w-[75ch] text-sm text-mist">
           {T.totalGames.toLocaleString('es')} partidas, {T.timeMs} ms por jugada, las {T.openings} aperturas posibles de dos jugadas con cada color. Partidas de{' '}
-          {dec(T.avgGameLength, 1)} jugadas en promedio. Se puede regenerar con <code className="rounded-md bg-ink-3 px-1.5 py-0.5 text-paper">npm run tournament</code>.
+          {dec(T.avgGameLength, 1)} jugadas en promedio. Se puede regenerar con{' '}
+          <code className="rounded-md bg-ink-3 px-1.5 py-0.5 whitespace-nowrap text-paper">npm run tournament</code>.
         </p>
 
         <div className="grid gap-8 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
