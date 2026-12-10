@@ -83,6 +83,7 @@ export function Button({
   variant = 'ghost',
   icon,
   className = '',
+  label,
 }: {
   children: React.ReactNode
   onClick: () => void
@@ -90,6 +91,8 @@ export function Button({
   variant?: 'primary' | 'ghost' | 'quiet'
   icon?: React.ReactNode
   className?: string
+  /** nombre completo para lectores de pantalla y tooltip, cuando el texto visible es corto */
+  label?: string
 }) {
   const look =
     variant === 'primary'
@@ -102,6 +105,8 @@ export function Button({
       type="button"
       onClick={onClick}
       disabled={disabled}
+      aria-label={label}
+      title={label}
       className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-[12px] px-4 text-sm font-medium disabled:opacity-35 ${press} ${look} ${className}`}
     >
       {icon}

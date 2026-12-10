@@ -147,20 +147,19 @@ export function ArenaPage() {
     }
   }, [active, over, mover, red, amber, moves, timeMs, client])
 
-  // contar cada resultado una sola vez
-  useEffect(() => {
-    if (game.winner === null) return
-    setTally((t) => (game.winner === -1 ? { ...t, draw: t.draw + 1 } : game.winner === 0 ? { ...t, red: t.red + 1 } : { ...t, amber: t.amber + 1 }))
-  }, [game.winner])
+  // Al terminar una partida se cuenta una sola vez (se recuerda qué partida ya se contó) y, si no es una serie, se pausa.
+  // Se ajusta durante el render, no en un efecto: así el marcador cambia en el mismo cuadro en que aparece el resultado.
+  const [counted, setCounted] = useState<number[] | null>(null)
+  if (over && counted !== moves) {
+    setCounted(moves)
+    const w = game.winner
+    setTally((t) => (w === -1 ? { ...t, draw: t.draw + 1 } : w === 0 ? { ...t, red: t.red + 1 } : { ...t, amber: t.amber + 1 }))
+  }
+  if (over && !series && running) setRunning(false)
 
-  // al terminar: pausar, o en modo serie empezar otra partida
+  // en modo serie, otra partida tras una pausa breve
   useEffect(() => {
-    if (!over) return
-    if (!series) {
-      setRunning(false)
-      return
-    }
-    if (!running) return
+    if (!over || !series || !running) return
     const id = setTimeout(() => reset(true), 1600)
     return () => clearTimeout(id)
   }, [over, series, running, reset])

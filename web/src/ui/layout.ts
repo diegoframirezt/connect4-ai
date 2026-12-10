@@ -6,11 +6,12 @@ export const COARSE = typeof window !== 'undefined' && window.matchMedia('(hover
 /** Geometría del tablero en unidades del SVG (compartida con las barras de evaluación). */
 export const CELL = 100
 export const BOARD_PAD = 16
-/** Zona sobre el tablero donde aparece la ficha que vas a soltar; en pantallas táctiles no hay cursor, así que no se reserva. */
-export const BOARD_TOP = COARSE ? 0 : 64
 export const BOARD_PAD_PCT = (BOARD_PAD / (WIDTH * CELL + BOARD_PAD * 2)) * 100
-/** Ancho / alto del SVG completo, para dimensionar el tablero según el alto de la pantalla. */
-export const BOARD_RATIO = (WIDTH * CELL + BOARD_PAD * 2) / (HEIGHT * CELL + BOARD_PAD * 2 + BOARD_TOP)
+/**
+ * Ancho / alto del SVG completo, para dimensionar el tablero según el alto de la pantalla.
+ * No hay franja reservada sobre el tablero: la ficha que vas a soltar se previsualiza en la celda donde caería.
+ */
+export const BOARD_RATIO = (WIDTH * CELL + BOARD_PAD * 2) / (HEIGHT * CELL + BOARD_PAD * 2)
 
 /**
  * Ancho máximo del tablero para que quepa entero en pantalla junto a lo que lo rodea.

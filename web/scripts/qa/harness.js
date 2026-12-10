@@ -1,5 +1,6 @@
 // Revisión de la interfaz: abre cada página en un iframe del tamaño pedido, la lleva por sus estados
-// y corre detect.js en cada uno. Devuelve { "ancho x alto página/estado": [hallazgos] }; {} es limpio.
+// y corre detect.js en cada uno, más dos chequeos de geometría: el tablero cabe entero en la primera vista
+// y la tarjeta de resultado no lo tapa ni deja nada fuera. Devuelve { "ancho x alto página/estado": [hallazgos] }; {} es limpio.
 //
 // Estados que recorre:
 //   jugar      inicio · con pistas tras dos jugadas · victoria contra Azar · derrota contra VictorIA V5
@@ -30,6 +31,33 @@ window.__qa = async (sizes) => {
       let o = 1
       for (let e = el; e && e !== d.body; e = e.parentElement) o *= +win.getComputedStyle(e).opacity
       if (o > 0.04 && o < 0.9) r.push('A MEDIO DESVANECER "' + el.textContent.trim().slice(0, 30) + '"')
+    }
+    return r
+  }
+  // geometría que el detector de texto no ve: el tablero entero en la primera vista y la tarjeta de resultado sin taparlo
+  const geometry = (d, win) => {
+    const r = []
+    const board = d.querySelector('svg[aria-label="Tablero de Conecta 4"]')
+    if (!board) return r
+    const b = board.getBoundingClientRect()
+    // en el teléfono las pestañas inferiores fijas tapan el final de la vista
+    const nav = [...d.querySelectorAll('nav')].find((n) => win.getComputedStyle(n).position === 'fixed' && n.getBoundingClientRect().height > 0)
+    const limit = nav ? nav.getBoundingClientRect().top : win.innerHeight
+    if (b.bottom > limit + 1) r.push(`EL TABLERO NO CABE: termina en ${Math.round(b.bottom)} px y la vista útil en ${Math.round(limit)} px`)
+    // la tarjeta visible (con el teléfono acostado va en la columna derecha, junto al tablero)
+    const card = [...d.querySelectorAll('.surface')].find((s) => /Revancha/.test(s.textContent) && s.getBoundingClientRect().height > 0)
+    if (card) {
+      const c = card.getBoundingClientRect()
+      const ox = Math.min(c.right, b.right) - Math.max(c.left, b.left)
+      const oy = Math.min(c.bottom, b.bottom) - Math.max(c.top, b.top)
+      if (ox > 1 && oy > 1) r.push(`LA TARJETA DE RESULTADO TAPA ${Math.round(oy)} px DEL TABLERO`)
+      for (const el of card.querySelectorAll('*')) {
+        const e = el.getBoundingClientRect()
+        if (e.width && (e.left < c.left - 0.5 || e.right > c.right + 0.5 || e.top < c.top - 0.5 || e.bottom > c.bottom + 0.5)) {
+          r.push(`SE SALE DE LA TARJETA DE RESULTADO: <${el.tagName.toLowerCase()}> "${el.textContent.trim().slice(0, 30)}"`)
+          break
+        }
+      }
     }
     return r
   }
@@ -64,9 +92,9 @@ window.__qa = async (sizes) => {
           }
           for (let i = 0; i < 150 && !btn(/Otra partida/); i++) await wait(100)
           await wait(1500)
-          add('arena/final', win.eval(src))
+          add('arena/final', win.eval(src).concat(geometry(d, win)))
         } else if (route === 'jugar') {
-          add('jugar/inicio', win.eval(src))
+          add('jugar/inicio', win.eval(src).concat(geometry(d, win)))
           d.querySelector('[role=switch]').click()
           const cols = () => [...d.querySelectorAll('[aria-label^="Jugar en la columna"]')]
           const turn = async () => {
@@ -90,7 +118,7 @@ window.__qa = async (sizes) => {
             await wait(250)
           }
           await wait(1800)
-          add('jugar/resultado', win.eval(src))
+          add('jugar/resultado', win.eval(src).concat(geometry(d, win)))
           // derrota contra VictorIA V5: el texto de resultado más largo, con récord
           btn(/Revancha/)?.click()
           await wait(600)
@@ -105,7 +133,7 @@ window.__qa = async (sizes) => {
             await wait(250)
           }
           await wait(2200)
-          add('jugar/derrota', win.eval(src))
+          add('jugar/derrota', win.eval(src).concat(geometry(d, win)))
           const rev = btn(/Revisar/)
           if (rev) {
             rev.click()

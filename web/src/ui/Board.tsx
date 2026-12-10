@@ -2,20 +2,19 @@ import { AnimatePresence, motion, useAnimate, useReducedMotion, type Variants } 
 import { useEffect, useRef, useState } from 'react'
 import { HEIGHT, WIDTH } from '../engine/bitboard'
 import type { Grid } from './game'
-import { BOARD_PAD, BOARD_PAD_PCT, BOARD_TOP, CELL, COARSE } from './layout'
+import { BOARD_PAD, BOARD_PAD_PCT, CELL, COARSE } from './layout'
 import { discPhysics, fallTime, motionTokens, springs, winSequence } from './motion'
 
 const S = CELL
 const PAD = BOARD_PAD
-const TOP = BOARD_TOP
 const HOLE = 40
 const DISC = 38.5
 const R = 26 // radio de las esquinas del tablero
 
 const cx = (c: number) => c * S + S / 2
 const cy = (r: number) => (HEIGHT - 1 - r) * S + S / 2
-/** Recorrido de una ficha desde la ranura de arriba hasta su fila. Sin ranura visible (táctil), entra desde detrás del borde superior. */
-const dropDistance = (r: number) => cy(r) + (TOP ? TOP - 10 : DISC + 12)
+/** Recorrido de una ficha hasta su fila: entra desde detrás del borde superior del tablero. */
+const dropDistance = (r: number) => cy(r) + DISC + 12
 
 export type Tone = 'win' | 'draw' | 'loss'
 const TONE_FILL: Record<Tone, string> = { win: '#45e0a8', draw: '#a3abd6', loss: '#ff6b8b' }
@@ -179,7 +178,7 @@ export function Board({ grid, heights, lastMove, line, interactive, onPlay, tint
 
   return (
     <div ref={scope} className="relative w-full select-none">
-      <svg viewBox={`${-PAD} ${-PAD - TOP} ${W} ${H + TOP}`} className="block w-full overflow-visible" role="img" aria-label="Tablero de Conecta 4">
+      <svg viewBox={`${-PAD} ${-PAD} ${W} ${H}`} className="block w-full overflow-visible" role="img" aria-label="Tablero de Conecta 4">
         <defs>
           <radialGradient id="disc-red" cx="36%" cy="30%" r="78%">
             <stop offset="0%" stopColor="#ff9a8c" />
@@ -215,7 +214,7 @@ export function Board({ grid, heights, lastMove, line, interactive, onPlay, tint
             ))}
           </mask>
           <clipPath id="board-clip">
-            <rect x={-PAD} y={-PAD - TOP} width={W} height={H + TOP} />
+            <rect x={-PAD} y={-PAD} width={W} height={H} />
           </clipPath>
         </defs>
 
@@ -262,6 +261,23 @@ export function Board({ grid, heights, lastMove, line, interactive, onPlay, tint
           )}
         </AnimatePresence>
 
+        {/* dónde caería tu ficha: una ficha translúcida en la celda de destino, que sigue al cursor de columna en columna */}
+        <AnimatePresence>
+          {canHover && (
+            <motion.circle
+              key="landing"
+              cx={cx(0)}
+              cy={cy(0)}
+              r={DISC}
+              fill={interactive === 1 ? 'url(#disc-red)' : 'url(#disc-amber)'}
+              initial={{ opacity: 0, x: hover * S, y: cy(heights[hover]) - cy(0) }}
+              animate={{ opacity: 0.45, x: hover * S, y: cy(heights[hover]) - cy(0) }}
+              exit={{ opacity: 0, transition: { duration: motionTokens.duration.instant } }}
+              transition={{ x: reduce ? { duration: 0 } : springs.snappy, y: reduce ? { duration: 0 } : springs.snappy, default: { duration: motionTokens.duration.fast } }}
+            />
+          )}
+        </AnimatePresence>
+
         {/* fichas, detrás del panel */}
         <g clipPath="url(#board-clip)">
           <AnimatePresence initial={false} custom={exitCause}>
@@ -287,23 +303,6 @@ export function Board({ grid, heights, lastMove, line, interactive, onPlay, tint
         {Array.from({ length: WIDTH * HEIGHT }, (_, i) => (
           <circle key={i} cx={cx(i % WIDTH)} cy={cy(Math.floor(i / WIDTH))} r={HOLE} fill="none" stroke="url(#hole-rim)" strokeWidth={2.5} />
         ))}
-
-        {/* ficha fantasma: sigue al cursor de columna en columna */}
-        <AnimatePresence>
-          {canHover && (
-            <motion.circle
-              key="ghost"
-              cx={cx(0)}
-              cy={-TOP / 2 - 2}
-              r={DISC}
-              fill={interactive === 1 ? 'url(#disc-red)' : 'url(#disc-amber)'}
-              initial={{ opacity: 0, x: hover * S, y: reduce ? 0 : -motionTokens.distance.sm }}
-              animate={{ opacity: 0.92, x: hover * S, y: 0 }}
-              exit={{ opacity: 0, transition: { duration: motionTokens.duration.instant } }}
-              transition={{ x: reduce ? { duration: 0 } : springs.snappy, default: { duration: motionTokens.duration.fast } }}
-            />
-          )}
-        </AnimatePresence>
 
         {/* celda marcada en la revisión */}
         <AnimatePresence>

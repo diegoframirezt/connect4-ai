@@ -224,6 +224,49 @@ function MoveList({ moves, items, cursor, onSelect }: { moves: number[]; items: 
   )
 }
 
+/**
+ * Tarjeta de resultado. Junto al tablero, con espacio (contenedor de 27rem o más), ocupa el alto de las barras en una fila;
+ * si no, apila título y botones. `className` decide dónde se muestra (display).
+ */
+function ResultCard({ title, tone, onRematch, onReview, className }: { title: string; tone: string; onRematch: () => void; onReview: () => void; className: string }) {
+  const reduce = useReducedMotion()
+  return (
+    <motion.div
+      variants={{
+        hidden: reduce ? { opacity: 0 } : { opacity: 0, y: motionTokens.distance.md, scale: motionTokens.scale.subtle },
+        shown: {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          transition: {
+            ...(reduce ? { duration: motionTokens.duration.fast } : springs.gentle),
+            delay: reduce ? 0 : winSequence.card,
+            when: 'beforeChildren',
+            staggerChildren: motionTokens.stagger.normal,
+          },
+        },
+        gone: { opacity: 0, transition: { duration: motionTokens.duration.fast } },
+      }}
+      initial="hidden"
+      animate="shown"
+      exit="gone"
+      className={`surface flex-col items-center gap-3 px-5 py-4 text-center @[27rem]:absolute @[27rem]:inset-0 @[27rem]:flex-row @[27rem]:justify-between @[27rem]:gap-4 @[27rem]:text-left ${className}`}
+    >
+      <motion.p variants={resultItem(reduce)} className={`min-w-0 font-display text-[22px] leading-7 font-semibold tracking-tight text-balance ${tone}`}>
+        {title}
+      </motion.p>
+      <motion.div className="flex shrink-0 flex-wrap justify-center gap-2" variants={resultItem(reduce)}>
+        <Button variant="primary" onClick={onRematch} icon={<IconRestart className="size-4" />}>
+          Revancha
+        </Button>
+        <Button onClick={onReview} icon={<IconSearch className="size-4" />} label="Revisar la partida con el Oráculo">
+          Revisar
+        </Button>
+      </motion.div>
+    </motion.div>
+  )
+}
+
 // ---------------------------------------------------------------- página
 
 export function PlayPage() {
@@ -236,9 +279,9 @@ export function PlayPage() {
   const [timeMs, setTimeMs] = useState(1500)
   const [moves, setMoves] = useState<number[]>([])
   const [aiInfo, setAiInfo] = useState<ThinkInfo | null>(null)
-  const [thinking, setThinking] = useState(false)
   const [hints, setHints] = useState(false)
-  const [hintInfo, setHintInfo] = useState<ThinkInfo | null>(null)
+  /** pista del Oráculo junto con la posición para la que se calculó: si la posición cambia, deja de mostrarse */
+  const [hint, setHint] = useState<{ key: string; info: ThinkInfo } | null>(null)
   const [record, setRecord] = useState(loadRecord)
   const [review, setReview] = useState<(ReviewItem | null)[] | null>(null)
   const [cursor, setCursor] = useState<number | null>(null)
@@ -252,6 +295,10 @@ export function PlayPage() {
   const over = game.winner !== null
   const reviewing = review !== null && cursor !== null
   const humanTurn = !over && game.toMove === humanSide
+  /** la IA está pensando mientras sea su turno, salvo que el motor haya fallado */
+  const thinking = !over && !humanTurn && !engineError
+  const posKey = moves.join(',')
+  const hintInfo = hints && humanTurn && hint?.key === posKey ? hint.info : null
   const meta = ENGINE_META[rival]
 
   const stopReview = useCallback(() => {
@@ -268,8 +315,6 @@ export function PlayPage() {
     setMoves([])
     setEpoch((n) => n + 1)
     setAiInfo(null)
-    setHintInfo(null)
-    setThinking(false)
     setReview(null)
     setCursor(null)
     setEngineError(null)
@@ -279,37 +324,33 @@ export function PlayPage() {
   useEffect(() => {
     if (over || game.toMove === humanSide) return
     let alive = true
-    setThinking(true)
     const t0 = performance.now()
     ai.think(rival, moves, timeMs, (info) => alive && setAiInfo(info))
       .then(async (res) => {
         await sleep(Math.max(0, 450 - (performance.now() - t0)))
         if (!alive) return
         setAiInfo(res.info)
-        setThinking(false)
         setMoves((m) => [...m, res.move])
       })
       .catch((err) => {
         if (!alive || isCancelled(err)) return
-        setThinking(false)
         console.error(err)
         setEngineError(`${ENGINE_META[rival].name} no pudo calcular su jugada.`)
       })
     return () => {
       alive = false
       ai.cancel()
-      setThinking(false)
     }
   }, [ai, moves, humanSide, rival, timeMs, over, game.toMove, retry])
 
   // pistas del Oráculo para el humano
   useEffect(() => {
-    setHintInfo(null)
     if (!hints || !humanTurn) return
     let alive = true
+    const key = moves.join(',')
     helper
-      .think('oracle', moves, 1200, (info) => alive && setHintInfo(info))
-      .then((res) => alive && setHintInfo(res.info))
+      .think('oracle', moves, 1200, (info) => alive && setHint({ key, info }))
+      .then((res) => alive && setHint({ key, info: res.info }))
       .catch(() => {})
     return () => {
       alive = false
@@ -439,6 +480,9 @@ export function PlayPage() {
   })()
 
   const r = record[rival]
+  const resultTitle = game.winner === -1 ? 'Tablas' : game.winner === humanSide ? 'Ganaste' : `Ganó ${meta.name}`
+  const resultTone = game.winner === -1 ? 'text-draw' : game.winner === humanSide ? 'text-win' : 'text-loss'
+  const resultLine = `En ${moves.length} jugadas${r ? `. Vas ${r.w}–${r.l}${r.d ? `–${r.d}` : ''} contra ${meta.name}` : ''}.`
 
   return (
     <Stagger className="mx-auto grid max-w-[1400px] gap-6 px-4 pt-5 pb-16 sm:px-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-x-8 lg:gap-y-5 lg:pt-6 xl:grid-cols-[280px_minmax(0,1fr)_330px] xl:gap-8 xl:pt-8 short:grid-cols-2 short:gap-x-6 short:gap-y-4 short:pt-3">
@@ -487,61 +531,21 @@ export function PlayPage() {
           </div>
 
           {/*
-            Al terminar, la tarjeta de resultado ocupa el lugar de las barras. En escritorio se superpone a las barras y a la
-            franja vacía de la ficha fantasma (al terminar no hay ficha que soltar): tiene alto de sobra y el tablero no se mueve.
-            En pantallas táctiles esa franja no existe, así que la tarjeta reemplaza a las barras en el flujo.
+            Al terminar, la tarjeta de resultado ocupa el lugar de las barras: título a la izquierda y botones a la derecha,
+            dentro del alto de la franja, así el tablero no se mueve. Las jugadas y el récord van en la línea de estado bajo el
+            tablero, que al terminar queda libre. En un tablero angosto (teléfono) no cabe en una fila: reemplaza a las barras.
+            Con el teléfono acostado no hay alto para eso: la tarjeta va arriba de la columna derecha y las barras quedan en su sitio.
           */}
-          <div className="relative z-10">
-            {!(showResult && COARSE) && (
-              // se desvanece y luego se oculta del todo (visibility): debajo de la tarjeta no debe quedar texto
-              <div className={`transition-[opacity,visibility] duration-150 ${showResult ? 'invisible opacity-0' : 'visible opacity-100'}`} aria-hidden={showResult || undefined}>
-                <EvalStrip columns={stripInfo?.columns ?? null} best={stripInfo?.bestMove} dim={!reviewing && !showHint && !thinking && humanTurn} />
-              </div>
-            )}
+          <div className="relative z-10 @container">
+            {/* se desvanece y luego se oculta del todo (visibility): debajo de la tarjeta no debe quedar texto */}
+            <div
+              className={`transition-[opacity,visibility] duration-150 ${showResult ? 'invisible opacity-0 @max-[27rem]:hidden short:block!' : 'visible opacity-100'}`}
+              aria-hidden={showResult || undefined}
+            >
+              <EvalStrip columns={stripInfo?.columns ?? null} best={stripInfo?.bestMove} dim={!reviewing && !showHint && !thinking && humanTurn} />
+            </div>
             <AnimatePresence initial={false}>
-              {showResult && (
-                <motion.div
-                  key="result"
-                  variants={{
-                    hidden: reduce ? { opacity: 0 } : { opacity: 0, y: motionTokens.distance.md, scale: motionTokens.scale.subtle },
-                    shown: {
-                      opacity: 1,
-                      y: 0,
-                      scale: 1,
-                      transition: {
-                        ...(reduce ? { duration: motionTokens.duration.fast } : springs.gentle),
-                        delay: reduce ? 0 : winSequence.card,
-                        when: 'beforeChildren',
-                        staggerChildren: motionTokens.stagger.normal,
-                      },
-                    },
-                    gone: { opacity: 0, transition: { duration: motionTokens.duration.fast } },
-                  }}
-                  initial="hidden"
-                  animate="shown"
-                  exit="gone"
-                  className={`surface px-5 py-4 text-center @md:text-left ${COARSE ? '' : 'absolute inset-x-0 top-0'}`}
-                >
-                  <motion.div variants={resultItem(reduce)}>
-                    <p
-                      className={`font-display text-[22px] leading-7 font-semibold tracking-tight text-balance ${game.winner === -1 ? 'text-draw' : game.winner === humanSide ? 'text-win' : 'text-loss'}`}
-                    >
-                      {game.winner === -1 ? 'Tablas' : game.winner === humanSide ? 'Ganaste' : `Ganó ${meta.name}`}
-                    </p>
-                    <p className="tabular mt-1 text-sm text-mist">
-                      En {moves.length} jugadas{r ? `. Vas ${r.w}–${r.l}${r.d ? `–${r.d}` : ''} contra ${meta.name}` : ''}.
-                    </p>
-                  </motion.div>
-                  <motion.div className="mt-3.5 flex flex-wrap justify-center gap-2 @md:justify-start" variants={resultItem(reduce)}>
-                    <Button variant="primary" onClick={newGame} icon={<IconRestart className="size-4" />}>
-                      Revancha
-                    </Button>
-                    <Button onClick={startReview} icon={<IconSearch className="size-4" />}>
-                      Revisar con el Oráculo
-                    </Button>
-                  </motion.div>
-                </motion.div>
-              )}
+              {showResult && <ResultCard key="result" className="flex short:hidden" title={resultTitle} tone={resultTone} onRematch={newGame} onReview={startReview} />}
             </AnimatePresence>
           </div>
 
@@ -585,7 +589,7 @@ export function PlayPage() {
           </AnimatePresence>
           {/* texto de estado: se reemplaza en su sitio; un fundido cruzado dejaba dos frases encimadas */}
           <div className="mt-3 min-h-12 text-center text-sm short:mt-1.5 short:min-h-10" role="status">
-            <p className={reviewing ? 'text-paper/90' : 'text-mist'}>{reviewing ? reviewCaption : over ? '' : status}</p>
+            <p className={reviewing ? 'text-paper/90' : 'text-mist'}>{reviewing ? reviewCaption : over ? resultLine : status}</p>
             {over && !reviewing && <span className="sr-only">{status}</span>}
           </div>
         </div>
@@ -593,6 +597,9 @@ export function PlayPage() {
 
       {/* ---------- mente de la IA, jugadas y ajustes ---------- */}
       <Reveal as="aside" className="min-w-0 space-y-4 tablet:grid tablet:grid-cols-2 tablet:items-start tablet:gap-4 tablet:space-y-0 short:col-start-2">
+        <AnimatePresence initial={false}>
+          {showResult && <ResultCard key="result-side" className="hidden short:flex" title={resultTitle} tone={resultTone} onRematch={newGame} onReview={startReview} />}
+        </AnimatePresence>
         <AnimatePresence mode="wait" initial={false}>
           {reviewing ? (
             <motion.section

@@ -13,7 +13,8 @@
     "tournament": "tsx scripts/tournament.ts 300",
     "verify": "tsx scripts/verify-oracle.ts 300 14",
     "bench": "tsx scripts/bench-solver.ts",
-    "qa": "npm run build && node -e \"for (const f of ['detect', 'harness']) require('fs').copyFileSync('scripts/qa/' + f + '.js', 'dist/' + f + '.js')\" && vite preview --port 5198"
+    "qa": "npm run build && node -e \"for (const f of ['detect', 'harness']) require('fs').copyFileSync('scripts/qa/' + f + '.js', 'dist/' + f + '.js')\" && vite preview --port 5198",
+    "qa:check": "npm run build && node scripts/qa/run.mjs"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.1",

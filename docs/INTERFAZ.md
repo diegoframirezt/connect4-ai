@@ -38,7 +38,12 @@ Si se agrega algo encima o debajo del tablero, hay que subir el `--chrome` de es
   - `short`: teléfono acostado, hasta 540 px de alto. Tablero a la izquierda y panel a la derecha.
   - `tablet`: de 768 a 1023 px de ancho, con altura de sobra.
 - **Columnas en Jugar:** una columna en el teléfono, dos desde 1024 px (los rivales pasan a una fila arriba) y tres desde 1280.
-- **`COARSE`:** pantalla táctil sin cursor. No se reserva la franja de 64 unidades sobre el tablero donde aparece la ficha que vas a soltar, porque no hay cursor que la mueva.
+- **Sin franja sobre el tablero.** Con cursor, la ficha que vas a soltar se ve translúcida en la celda donde caería. Las fichas entran desde detrás del borde superior.
+- **`COARSE`:** pantalla táctil sin cursor. No hay previsualización y la matriz del Laboratorio se toca en vez de recorrerse con el cursor.
+- **Tarjeta de resultado:** ocupa el lugar de las barras, con el título a la izquierda y los botones a la derecha, dentro del alto de la franja. El tablero no se mueve al terminar.
+  - Las jugadas y el récord van en la línea de estado bajo el tablero.
+  - En un tablero de menos de 27rem (teléfono) la tarjeta no cabe en una fila: apila título y botones y reemplaza a las barras.
+  - Con el teléfono acostado no hay alto para eso: la tarjeta va arriba de la columna derecha y las barras quedan en su sitio, invisibles.
 
 ## Movimiento
 
@@ -70,6 +75,15 @@ La revisión revisa cada texto en cada estado de cada página. Mirar una captura
 
 ```bash
 cd web
+npm run qa:check                        # compila y revisa los 11 tamaños sin ventana (unos 10 minutos)
+npm run qa:check -- 1707x825 390x844    # solo esos tamaños
+```
+
+`web/scripts/qa/run.mjs` usa el Chrome instalado (o el de `CHROME_PATH`) por el protocolo de DevTools, sin dependencias nuevas. Sirve el build en el puerto 5199 y activa la emulación táctil en teléfono y tableta; si la emulación no toma, se detiene. Termina con código 0 si está limpio y 1 si hay hallazgos, que imprime por página y estado. Corre solo en local: no forma parte de GitHub Actions.
+
+Para mirar un caso a mano:
+
+```bash
 npm run qa      # compila, copia web/scripts/qa/*.js a dist/ y sirve en http://localhost:5198
 ```
 
@@ -88,6 +102,9 @@ await __qa([[1707, 825], [1280, 720]])   // {} es limpio
   - está encima de otro.
 
   Ignora lo que no se ve: texto transparente, `.sr-only` y lo que queda fuera de un carrusel. También el encabezado y las pestañas fijas, que tapan el contenido al desplazar.
+- **Geometría:** además del texto, comprueba dos cosas.
+  - El tablero cabe entero en la primera vista, por encima de las pestañas inferiores en el teléfono.
+  - La tarjeta de resultado no tapa el tablero y nada se sale de ella.
 - **`harness.js`** abre cada página en un iframe del tamaño pedido y recorre sus estados:
   - **Jugar:** inicio, con pistas, victoria, derrota contra VictorIA V5 (el texto de resultado más largo) y revisión.
   - **Arena:** muestreo cada 250 ms durante una partida a 0,15 s, incluidos textos a medio desvanecer, y al terminar.
@@ -109,7 +126,7 @@ La emulación táctil importa porque la página cambia con `pointer: coarse`: si
 
 ### Lista final
 
-- [ ] `npm run qa` da `{}` en todos los tamaños de la tabla.
+- [ ] `npm run qa:check` termina sin hallazgos.
 - [ ] Vistazo en el Chrome real, a 1707×825: Jugar con pistas, tarjeta de resultado, Arena jugando a 0,15 s.
 - [ ] `npm run lint`, `npm test` y `npm run build` limpios.
 - [ ] Después del push: el despliegue de Vercel en *Ready* y GitHub Actions en verde.

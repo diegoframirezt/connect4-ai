@@ -85,7 +85,7 @@ npm run dev          # sitio en http://localhost:5173
 npm test             # pruebas
 npm run book         # regenerar el libro de aperturas (usa todos los núcleos)
 npm run tournament   # regenerar el torneo
-npm run qa           # build servido en :5198 con la revisión de interfaz (ver docs/INTERFAZ.md)
+npm run qa:check     # revisión de interfaz en 11 tamaños con Chrome sin ventana (ver docs/INTERFAZ.md)
 ```
 
 La interfaz original en Pygame sigue funcionando: ver [`research/`](research/).

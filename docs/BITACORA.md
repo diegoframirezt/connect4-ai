@@ -55,7 +55,7 @@ Vite, React y TypeScript, con los motores en Web Workers y sin servidor. Tiene c
 - **Vercel:** publica https://victoria-connect4.vercel.app con cada push a `main`.
 - **GitHub Actions:** solo corre linter, pruebas y build.
 
-## La interfaz, en cinco pasadas
+## La interfaz, en seis pasadas
 
 Todas son del mismo 9 de diciembre de 2026. Las dos últimas salieron de defectos que señaló el usuario y que la revisión anterior no había visto.
 
@@ -119,6 +119,29 @@ Pedido: el texto de la tarjeta de resultado («Ganó VictorIA V5 / En 18 jugadas
 
 Para que no se repita, el detector ahora exige margen mínimo en cada tarjeta y botón, y marca cualquier texto recortado. Las reglas quedaron escritas en [INTERFAZ.md](INTERFAZ.md), y la revisión pasó al repositorio (`web/scripts/qa/`, `npm run qa`).
 
+### 6. Cierre de pendientes
+
+Pedido: «resuelve todo lo demás pendiente para cerrar», con las pruebas en local y sin tocar GitHub Actions.
+
+- **Sin franja vacía sobre el tablero.** El tablero reservaba 64 unidades arriba para la ficha que sigue al cursor. Ahora esa ficha se ve translúcida en la celda donde caería. Es más útil, porque muestra el destino, y el tablero crece para ocupar el espacio que antes quedaba vacío. Las fichas entran desde detrás del borde superior, como ya pasaba en pantallas táctiles.
+- **Tarjeta de resultado en una fila.** Sin la franja ya no cabía apilada sin tapar el tablero. Ahora va con el título a la izquierda y los botones Revancha y Revisar a la derecha, dentro del alto de las barras.
+  - «En N jugadas. Vas X–Y contra…» pasó a la línea de estado bajo el tablero, que al terminar queda libre.
+  - En un tablero angosto, la tarjeta reemplaza a las barras.
+  - Con el teléfono acostado no hay alto para eso, así que la tarjeta va en la columna derecha. Antes, ahí el tablero bajaba 71 px y se salía de la pantalla al terminar la partida; la nueva revisión de geometría lo detectó.
+- **Linter sin avisos.**
+  - En Jugar, «pensando» ya no es estado: se deduce del turno.
+  - La pista del Oráculo se guarda junto con la posición para la que se calculó y deja de mostrarse si la posición cambia.
+  - En la Arena, el marcador y la pausa se ajustan durante el render, en el mismo cuadro en que aparece el resultado.
+- **Pruebas de interfaz en local:** `npm run qa:check`.
+  1. Compila y sirve el sitio.
+  2. Abre Chrome sin ventana.
+  3. Recorre los 11 tamaños, con emulación táctil en teléfono y tableta.
+  4. Termina con error si encuentra algo.
+
+  Además del texto, ahora revisa dos cosas de geometría: que el tablero quepa entero en la primera vista y que la tarjeta de resultado no lo tape.
+
+  Se comprobó que falla de verdad: con el relleno de la tarjeta reducido a propósito, reportó «SIN MARGEN LATERAL 5px (mín 12)» en la victoria y en la derrota.
+
 ## Lo aprendido
 
 - **Una pantalla quieta no basta.** Los defectos aparecían con los motores jugando rápido, al terminar una partida, en la revisión o en una derrota con el nombre largo. La revisión recorre esos estados.
@@ -129,15 +152,13 @@ Para que no se repita, el detector ahora exige margen mínimo en cada tarjeta y 
 
 ## Estado al 9 de diciembre de 2026
 
-- **Publicado:** https://victoria-connect4.vercel.app desde `74f6fe9`.
-- **Calidad:** 31 pruebas en verde; el linter solo da 4 avisos `set-state-in-effect`, que ya estaban.
-- **Revisión de interfaz limpia en 11 tamaños:**
+- **Publicado:** https://victoria-connect4.vercel.app.
+- **Calidad:** 31 pruebas en verde y linter sin avisos.
+- **Revisión de interfaz (`npm run qa:check`) limpia en 11 tamaños:**
   - escritorio: 1707×825, 1568×758, 1280×720, 1366×768, 1440×900, 1920×1080 y 1024×768;
   - teléfono: 390×844, 360×740 y 844×390 acostado;
   - tableta: 820×1180.
 
 ## Pendiente
 
-- Los 4 avisos `set-state-in-effect` del linter en `ArenaPage.tsx` y `PlayPage.tsx`.
-- En escritorio queda una franja vacía entre las barras y el tablero: es la zona donde aparece la ficha que vas a soltar. Funciona, pero se ve como espacio sin usar.
-- La revisión de interfaz se corre a mano. Llevarla a GitHub Actions con un navegador sin ventana la haría correr en cada push.
+Nada abierto. Antes de publicar un cambio de interfaz se corre `npm run qa:check` en local; GitHub Actions sigue corriendo solo linter, pruebas y build, por decisión del proyecto.
