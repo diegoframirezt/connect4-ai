@@ -133,7 +133,10 @@ export function AboutPage() {
                   <p className="mt-2 max-w-[68ch] leading-relaxed text-paper/90">{s.what}</p>
                   <p className="mt-2 max-w-[68ch] leading-relaxed text-mist">{s.now}</p>
                   {s.file && (
-                    <a className="mt-2 inline-block text-sm text-mist underline decoration-white/25 underline-offset-4 hover:text-paper" href={`${REPO}/blob/main/${s.file}`}>
+                    <a
+                      className="mt-1 inline-block py-1.5 text-sm text-mist underline decoration-white/25 underline-offset-4 hover:text-paper"
+                      href={`${REPO}/blob/main/${s.file}`}
+                    >
                       Ver el código original en Python
                     </a>
                   )}
@@ -159,19 +162,22 @@ export function AboutPage() {
                   Las versiones V0 a V5 en Python, el informe y la interfaz en Pygame son de un proyecto de clase hecho por Andrey Conejo, Juan José Rodríguez y Diego Ramírez. La
                   reescritura en TypeScript, Minimax, el Oráculo, el libro de aperturas y este sitio son de Diego Ramírez.
                 </p>
-                <ul className="mt-4 space-y-1.5 text-sm">
+                <ul className="mt-3 text-sm">
                   <li>
-                    <a className="underline decoration-white/25 underline-offset-4 hover:decoration-paper" href={`${REPO}/blob/main/research/entrega.ipynb`}>
+                    <a className="inline-block py-1.5 underline decoration-white/25 underline-offset-4 hover:decoration-paper" href={`${REPO}/blob/main/research/entrega.ipynb`}>
                       Informe original (notebook)
                     </a>
                   </li>
                   <li>
-                    <a className="underline decoration-white/25 underline-offset-4 hover:decoration-paper" href={`${REPO}/tree/main/research/python`}>
+                    <a className="inline-block py-1.5 underline decoration-white/25 underline-offset-4 hover:decoration-paper" href={`${REPO}/tree/main/research/python`}>
                       Código original en Python
                     </a>
                   </li>
                   <li>
-                    <a className="underline decoration-white/25 underline-offset-4 hover:decoration-paper" href="https://blog.gamesolver.org/solving-connect-four/01-introduction/">
+                    <a
+                      className="inline-block py-1.5 underline decoration-white/25 underline-offset-4 hover:decoration-paper"
+                      href="https://blog.gamesolver.org/solving-connect-four/01-introduction/"
+                    >
                       Pascal Pons, “Solving Connect 4”, base técnica del solver
                     </a>
                   </li>

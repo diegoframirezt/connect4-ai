@@ -2,6 +2,11 @@
 @import '@fontsource-variable/unbounded';
 @import '@fontsource-variable/figtree';
 
+/* teléfono acostado: poca altura, el tablero manda */
+@custom-variant short (@media (orientation: landscape) and (max-height: 540px));
+/* tableta: ancho medio con altura de sobra (excluye el teléfono acostado) */
+@custom-variant tablet (@media (min-width: 768px) and (max-width: 1023.98px) and (min-height: 541px));
+
 @theme {
   --color-ink: #0c1130;
   --color-ink-2: #131a40;

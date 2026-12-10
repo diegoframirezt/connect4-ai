@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useAnimate, useReducedMotion, type Variants } 
 import { useEffect, useRef, useState } from 'react'
 import { HEIGHT, WIDTH } from '../engine/bitboard'
 import type { Grid } from './game'
-import { BOARD_PAD, BOARD_PAD_PCT, BOARD_TOP, CELL } from './layout'
+import { BOARD_PAD, BOARD_PAD_PCT, BOARD_TOP, CELL, COARSE } from './layout'
 import { discPhysics, fallTime, motionTokens, springs, winSequence } from './motion'
 
 const S = CELL
@@ -14,8 +14,8 @@ const R = 26 // radio de las esquinas del tablero
 
 const cx = (c: number) => c * S + S / 2
 const cy = (r: number) => (HEIGHT - 1 - r) * S + S / 2
-/** Recorrido de una ficha desde la ranura de arriba hasta su fila. */
-const dropDistance = (r: number) => cy(r) + TOP - 10
+/** Recorrido de una ficha desde la ranura de arriba hasta su fila. Sin ranura visible (táctil), entra desde detrás del borde superior. */
+const dropDistance = (r: number) => cy(r) + (TOP ? TOP - 10 : DISC + 12)
 
 export type Tone = 'win' | 'draw' | 'loss'
 const TONE_FILL: Record<Tone, string> = { win: '#45e0a8', draw: '#a3abd6', loss: '#ff6b8b' }
@@ -174,7 +174,7 @@ export function Board({ grid, heights, lastMove, line, interactive, onPlay, tint
   const sortedLine = line?.slice().sort((a, b) => a[1] - b[1] || a[0] - b[0])
   const W = WIDTH * S + PAD * 2
   const H = HEIGHT * S + PAD * 2
-  const canHover = !!interactive && hover !== null && heights[hover] < HEIGHT
+  const canHover = !COARSE && !!interactive && hover !== null && heights[hover] < HEIGHT
   const exitCause: ExitCause = { epoch, reduce: !!reduce }
 
   return (

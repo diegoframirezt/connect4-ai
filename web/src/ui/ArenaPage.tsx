@@ -11,12 +11,15 @@ import { EvalStrip } from './EvalStrip'
 import { replay } from './game'
 import { sleep, useEngineClient } from './hooks'
 import { IconPause, IconPlay, IconRestart, IconStep, IconSwap } from './icons'
+import { BOARD_FIT } from './layout'
 import { MindPanel } from './MindPanel'
 import { motionTokens, springs } from './motion'
 import { PageHeader } from './PageHeader'
 import { ELO, byElo } from './ratings'
 
 const PICK_ORDER = byElo(ALL_ENGINES).reverse()
+const TITLE = 'Ponlas a jugar entre ellas'
+const SUB = 'Elige dos motores y mira la partida jugada a jugada, con lo que piensa cada uno en su turno.'
 
 function EnginePicker({ label, value, onChange, dot }: { label: string; value: EngineId; onChange: (id: EngineId) => void; dot: string }) {
   return (
@@ -183,10 +186,17 @@ export function ArenaPage() {
 
   return (
     <>
-      <PageHeader compact title="Ponlas a jugar entre ellas" sub="Elige dos motores y mira la partida jugada a jugada, con lo que piensa cada uno en su turno." />
+      {/* en pantallas anchas o acostadas el título va en la columna izquierda: así el tablero cabe entero */}
+      <div className="lg:hidden short:hidden">
+        <PageHeader compact title={TITLE} sub={SUB} />
+      </div>
 
-      <Stagger className="mx-auto grid max-w-[1400px] gap-6 px-4 pb-16 sm:px-6 lg:grid-cols-[300px_minmax(0,1fr)_300px] lg:gap-8">
-        <Reveal className="order-2 space-y-4 lg:order-1">
+      <Stagger className="mx-auto grid max-w-[1400px] gap-6 px-4 pb-16 sm:px-6 tablet:grid-cols-2 lg:grid-cols-[270px_minmax(0,1fr)_270px] lg:gap-8 lg:pt-8 xl:grid-cols-[300px_minmax(0,1fr)_300px] short:grid-cols-2 short:gap-x-6 short:gap-y-4 short:pt-3">
+        <Reveal className="order-2 min-w-0 space-y-4 lg:order-1 short:col-start-2">
+          <div className="hidden lg:block short:block">
+            <h1 className="font-display text-[1.45rem] leading-[1.15] font-semibold tracking-tight short:text-lg">{TITLE}</h1>
+            <p className="mt-2 text-[15px] leading-relaxed text-mist short:text-sm">{SUB}</p>
+          </div>
           <section className="surface p-5" aria-label="Motor coral">
             <EnginePicker
               label="Coral, empieza"
@@ -202,10 +212,13 @@ export function ArenaPage() {
           <MindPanel title={names[0]} dot="bg-red" info={infos[0]} thinking={active && mover === 0 && !over} budgetMs={timeMs} mover={0} emptyText="Aún no ha jugado." />
         </Reveal>
 
-        <Reveal as="section" className="order-1 min-w-0 lg:order-2" aria-label="Partida entre motores">
-          <div className="mx-auto w-full" style={{ maxWidth: 'max(300px, calc((100dvh - 330px) * 1.03))' }}>
+        <Reveal as="section" className="order-1 min-w-0 tablet:col-span-2 lg:order-2 short:col-start-1 short:row-span-3 short:row-start-1" aria-label="Partida entre motores">
+          <div className="mx-auto w-full [--chrome:330px] sm:[--chrome:430px] lg:[--chrome:330px] short:[--chrome:190px]" style={{ maxWidth: BOARD_FIT }}>
             {/* marcador */}
-            <div className="mb-3 flex items-center justify-between gap-3" aria-label={`Marcador: ${names[0]} ${tally.red}, tablas ${tally.draw}, ${names[1]} ${tally.amber}`}>
+            <div
+              className="mb-3 short:mb-1.5 flex items-center justify-between gap-3"
+              aria-label={`Marcador: ${names[0]} ${tally.red}, tablas ${tally.draw}, ${names[1]} ${tally.amber}`}
+            >
               <span className="flex min-w-0 items-center gap-2 text-sm">
                 <span className="size-4 shrink-0 rounded-full bg-red" />
                 <span className="truncate font-medium">{names[0]}</span>
@@ -227,7 +240,7 @@ export function ArenaPage() {
             <div className="mt-1">
               <Board grid={game.grid} heights={game.heights} lastMove={lastMove} line={game.line} interactive={null} epoch={epoch} />
             </div>
-            <p className="mt-3 text-center font-display text-base" role="status">
+            <p className="mt-3 text-center font-display text-base short:mt-1.5 short:text-sm" role="status">
               {status} <span className="font-sans text-sm text-mist">{played > 0 ? `${played} ${played === 1 ? 'partida jugada' : 'partidas jugadas'}.` : ''}</span>
             </p>
 
@@ -246,7 +259,7 @@ export function ArenaPage() {
                 </motion.p>
               )}
             </AnimatePresence>
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2 short:mt-2">
               {over ? (
                 <Button variant="primary" onClick={() => reset(true)} icon={<IconRestart className="size-4" />}>
                   Otra partida
@@ -274,7 +287,7 @@ export function ArenaPage() {
           </div>
         </Reveal>
 
-        <Reveal className="order-3 space-y-4">
+        <Reveal className="order-3 min-w-0 space-y-4 short:col-start-2">
           <section className="surface p-5" aria-label="Motor ámbar">
             <EnginePicker
               label="Ámbar"

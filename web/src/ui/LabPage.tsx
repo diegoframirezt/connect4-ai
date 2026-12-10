@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { EngineId } from '../engine/types'
 import { InView } from './animated'
 import { ENGINE_META, dec } from './engines'
+import { COARSE } from './layout'
 import { motionConfig, motionTokens } from './motion'
 import { PageHeader } from './PageHeader'
 import { TOURNAMENT as T, type WDL } from './ratings'
@@ -82,8 +83,9 @@ function EloChart() {
             <li
               key={id}
               className="grid grid-cols-[6.5rem_1fr_2.75rem] items-center gap-3 sm:grid-cols-[10rem_1fr_4rem]"
-              onMouseEnter={() => setHover(id)}
+              onMouseEnter={() => !COARSE && setHover(id)}
               onMouseLeave={() => setHover(null)}
+              onClick={() => setHover((h) => (h === id ? null : id))}
             >
               <span className={`truncate text-sm ${isOriginal(id) ? 'text-mist' : ''}`}>{ENGINE_META[id].name}</span>
               <span className="relative h-5 rounded-r-[4px] bg-white/[0.03]">
@@ -113,22 +115,29 @@ function EloChart() {
 
 function Matrix() {
   const order = [...T.engines].sort((a, b) => T.elo[b] - T.elo[a])
-  const [hover, setHover] = useState<string | null>(null)
+  // con el mouse basta pasar por encima; en pantallas táctiles se toca la celda
+  const [sel, setSel] = useState<[EngineId, EngineId] | null>(null)
+  const res = sel ? T.pairs[`${sel[0]}|${sel[1]}`] : null
   return (
     <figure className="surface min-w-0 p-5 sm:p-6">
       <figcaption className="mb-4">
         <h2 className="font-display text-xl font-medium">Enfrentamientos directos</h2>
         <p className="mt-1 text-sm text-mist">
-          Puntos de la fila contra la columna (tablas = medio punto), sobre {T.gamesPerPair} partidas por pareja. Pasa el mouse por una celda para ver el detalle.
+          Puntos de la fila contra la columna (tablas = medio punto), sobre {T.gamesPerPair} partidas por pareja.{' '}
+          {COARSE ? 'Toca una celda para ver el detalle; la tabla se desliza de lado.' : 'Pasa el cursor por una celda para ver el detalle.'}
         </p>
       </figcaption>
-      <div className="overflow-x-auto">
-        <table className="tabular w-full min-w-[640px] table-fixed border-separate border-spacing-[2px] text-xs">
+      <div className="no-scrollbar overflow-x-auto" onMouseLeave={() => setSel(null)}>
+        <table className="tabular w-full min-w-[560px] table-fixed border-separate border-spacing-[2px] text-xs">
           <thead>
             <tr>
-              <th className="w-28" />
+              <th className="sticky left-0 z-[1] w-24 bg-ink-2 shadow-[3px_0_0_var(--color-ink-2)] sm:w-28" />
               {order.map((c) => (
-                <th key={c} scope="col" className="px-0.5 pb-2 text-center align-bottom leading-tight font-normal text-mist">
+                <th
+                  key={c}
+                  scope="col"
+                  className={`px-0.5 pb-2 text-center align-bottom leading-tight font-normal transition-colors duration-150 ${sel?.[1] === c ? 'text-paper' : 'text-mist'}`}
+                >
                   {ENGINE_META[c].name}
                 </th>
               ))}
@@ -137,29 +146,25 @@ function Matrix() {
           <tbody>
             {order.map((r) => (
               <tr key={r}>
-                <th scope="row" className="pr-3 text-left text-sm font-normal whitespace-nowrap">
+                <th
+                  scope="row"
+                  className={`sticky left-0 z-[1] bg-ink-2 pr-2 shadow-[3px_0_0_var(--color-ink-2)] text-left text-[13px] font-normal whitespace-nowrap transition-colors duration-150 sm:pr-3 sm:text-sm ${sel?.[0] === r ? 'text-paper' : sel ? 'text-mist' : ''}`}
+                >
                   {ENGINE_META[r].name}
                 </th>
                 {order.map((c) => {
-                  if (r === c) return <td key={c} className="rounded-[4px] bg-ink-2" />
-                  const res = T.pairs[`${r}|${c}`]
-                  const p = pct(res)
-                  const k = `${r}|${c}`
+                  if (r === c) return <td key={c} className="rounded-[4px] bg-ink-3/60" />
+                  const p = pct(T.pairs[`${r}|${c}`])
+                  const on = sel?.[0] === r && sel?.[1] === c
                   return (
                     <td
                       key={c}
-                      onMouseEnter={() => setHover(k)}
-                      onMouseLeave={() => setHover(null)}
-                      title={`${ENGINE_META[r].name} contra ${ENGINE_META[c].name}: ${res.w} victorias, ${res.d} tablas, ${res.l} derrotas`}
-                      className="relative h-10 rounded-[4px] text-center font-semibold"
+                      onMouseEnter={() => !COARSE && setSel([r, c])}
+                      onClick={() => setSel(on ? null : [r, c])}
+                      className={`h-10 cursor-pointer rounded-[4px] text-center font-semibold transition-[box-shadow,opacity] duration-150 ${on ? 'ring-2 ring-paper ring-inset' : ''} ${sel && !on ? 'opacity-70' : ''}`}
                       style={{ background: cellColor(p), color: Math.abs(p - 0.5) > 0.3 ? '#0e1430' : '#eef0fa' }}
                     >
                       {Math.round(p * 100)}%
-                      <span className="absolute bottom-full left-1/2 mb-1 -translate-x-1/2">
-                        <Tip show={hover === k} className="bottom-0 left-1/2 block -translate-x-1/2 px-2 py-1 font-normal whitespace-nowrap text-paper">
-                          {res.w} ganadas, {res.d} tablas, {res.l} perdidas
-                        </Tip>
-                      </span>
                     </td>
                   )
                 })}
@@ -168,11 +173,20 @@ function Matrix() {
           </tbody>
         </table>
       </div>
-      <div className="mt-3 flex items-center gap-3 text-xs text-mist">
-        <span>Pierde todo</span>
-        <span className="h-2.5 w-40 rounded-full" style={{ background: `linear-gradient(90deg, ${cellColor(0)}, ${cellColor(0.5)}, ${cellColor(1)})` }} />
-        <span>Gana todo</span>
-      </div>
+      <p className="tabular mt-3 min-h-10 text-sm text-paper/90 sm:min-h-5" aria-live="polite">
+        {sel && res ? (
+          <>
+            <span className="font-medium">{ENGINE_META[sel[0]].name}</span> contra <span className="font-medium">{ENGINE_META[sel[1]].name}</span>: {res.w} ganadas, {res.d} tablas,{' '}
+            {res.l} perdidas.
+          </>
+        ) : (
+          <span className="flex items-center gap-3 text-xs text-mist">
+            <span>Pierde todo</span>
+            <span className="h-2.5 w-32 rounded-full sm:w-40" style={{ background: `linear-gradient(90deg, ${cellColor(0)}, ${cellColor(0.5)}, ${cellColor(1)})` }} />
+            <span>Gana todo</span>
+          </span>
+        )}
+      </p>
     </figure>
   )
 }

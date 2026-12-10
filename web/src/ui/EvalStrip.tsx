@@ -33,7 +33,7 @@ export function EvalStrip({ columns, best, dim }: { columns: (ColumnEval | null)
         const label = ev ? evalLabel(ev) : String(c + 1)
         return (
           <div key={c} className="flex flex-col items-center gap-1.5 px-[16%]">
-            <div className="relative h-12 w-full rounded-[7px] bg-white/[0.035] ring-1 ring-white/[0.04] ring-inset sm:h-16">
+            <div className="relative h-12 w-full rounded-[7px] bg-white/[0.035] ring-1 ring-white/[0.04] ring-inset sm:h-16 short:h-8">
               <div className="absolute inset-0 overflow-hidden rounded-[7px]">
                 <AnimatePresence>
                   {ev && (
@@ -62,7 +62,7 @@ export function EvalStrip({ columns, best, dim }: { columns: (ColumnEval | null)
                 <motion.span layoutId={`best-${id}`} className="absolute -inset-[3px] rounded-[9px] ring-2 ring-paper/75" transition={reduce ? { duration: 0 } : springs.snappy} />
               )}
             </div>
-            <span className="relative grid min-h-[2.5em] w-full place-items-start justify-center text-[10px] leading-tight sm:text-xs">
+            <span className="relative grid min-h-[2.5em] w-full short:min-h-[1.4em] place-items-start justify-center text-[10px] leading-tight sm:text-xs">
               <AnimatePresence mode="popLayout" initial={false}>
                 <motion.span
                   // las cifras (porcentajes de MCTS, puntajes de Minimax) cambian varias veces por segundo: se actualizan en su sitio

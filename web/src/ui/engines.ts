@@ -135,7 +135,7 @@ export function evalLabel(ev: ColumnEval): string {
   if (o) return o
   if (ev.tag) return TAG_LABEL[ev.tag]
   if (ev.value === null) return '—'
-  if (ev.share !== undefined) return `${Math.round(((ev.value + 1) / 2) * 100)} %`
-  if (ev.raw !== undefined) return ev.raw > 0 ? `+${ev.raw}` : String(ev.raw)
-  return dec(ev.value, 2)
+  if (ev.share !== undefined) return `${Math.round(((ev.value + 1) / 2) * 100)} %`
+  // un puntaje heurístico crudo (+17, -24) no le dice nada a quien juega: se lee con los mismos umbrales del color
+  return ev.value > 0.35 ? 'Buena' : ev.value < -0.35 ? 'Mala' : 'Pareja'
 }

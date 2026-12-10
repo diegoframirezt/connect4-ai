@@ -48,7 +48,7 @@ export default function App() {
 
   return (
     <div className="flex min-h-dvh flex-col pb-[calc(64px+env(safe-area-inset-bottom))] sm:pb-0">
-      <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-ink/75 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 short:static border-b border-white/[0.06] bg-ink/75 backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-[1400px] items-center justify-between gap-4 px-4 sm:px-6">
           <Logo />
           <nav aria-label="Secciones" className="-mr-2 flex items-center gap-0.5">
@@ -129,7 +129,7 @@ export default function App() {
       <footer className="border-t border-white/[0.06]">
         <div className="mx-auto flex max-w-[1400px] flex-col gap-2 px-4 py-6 text-sm text-mist sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p>Proyecto de clase hecho en equipo, reescrito y ampliado por Diego Ramírez.</p>
-          <a className="text-paper underline decoration-white/25 underline-offset-4 transition-colors hover:decoration-paper" href={REPO_URL}>
+          <a className="-my-2 self-start py-2 sm:self-auto text-paper underline decoration-white/25 underline-offset-4 transition-colors hover:decoration-paper" href={REPO_URL}>
             Ver el código en GitHub
           </a>
         </div>

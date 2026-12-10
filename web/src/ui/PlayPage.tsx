@@ -11,6 +11,7 @@ import { EvalStrip } from './EvalStrip'
 import { canPlay, replay } from './game'
 import { sleep, useEngineClient } from './hooks'
 import { IconRestart, IconSearch, IconUndo } from './icons'
+import { BOARD_FIT, COARSE } from './layout'
 import { MindPanel, Thinking } from './MindPanel'
 import { motionTokens, springs, winSequence } from './motion'
 import { ELO, MAX_ELO, byElo } from './ratings'
@@ -19,8 +20,6 @@ import { QUALITY_LABEL, QUALITY_TONE, reviewMove, type ReviewItem } from './revi
 type Record3 = { w: number; l: number; d: number }
 const RECORD_KEY = 'victoria.record.v1'
 const LADDER = byElo(PLAYABLE)
-/** Pantalla táctil: no tiene sentido hablar de teclas. */
-const COARSE = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
 
 function loadRecord(): Partial<Record<EngineId, Record3>> {
   try {
@@ -119,7 +118,11 @@ function RivalRail({ rival, record, onChoose }: { rival: EngineId; record: Parti
 function RivalChips({ rival, onChoose }: { rival: EngineId; onChoose: (id: EngineId) => void }) {
   const reduce = useReducedMotion()
   return (
-    <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Elige rival">
+    <div
+      className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0 short:mx-0 short:px-0"
+      role="group"
+      aria-label="Elige rival"
+    >
       {LADDER.map((id) => {
         const active = id === rival
         return (
@@ -437,9 +440,9 @@ export function PlayPage() {
   const r = record[rival]
 
   return (
-    <Stagger className="mx-auto grid max-w-[1400px] gap-6 px-4 pt-5 pb-16 sm:px-6 lg:grid-cols-[290px_minmax(0,1fr)_330px] lg:gap-8 lg:pt-8">
+    <Stagger className="mx-auto grid max-w-[1400px] gap-6 px-4 pt-5 pb-16 sm:px-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-x-8 lg:gap-y-5 lg:pt-6 xl:grid-cols-[280px_minmax(0,1fr)_330px] xl:gap-8 xl:pt-8 short:grid-cols-2 short:gap-x-6 short:gap-y-4 short:pt-3">
       {/* ---------- título y rivales (escritorio) ---------- */}
-      <Reveal as="aside" className="hidden lg:block">
+      <Reveal as="aside" className="hidden xl:block">
         <h1 className="font-display text-[1.45rem] leading-[1.15] font-semibold tracking-tight">Juega contra seis generaciones de IA</h1>
         <p className="mt-3 text-[15px] leading-relaxed text-mist">
           Desde un MCTS escrito en clase hasta un solver que resuelve el juego. Sobre el tablero ves cómo evalúa cada columna.
@@ -461,17 +464,22 @@ export function PlayPage() {
         </AnimatePresence>
       </Reveal>
 
-      {/* ---------- tablero ---------- */}
-      <Reveal as="section" aria-label="Partida" className="min-w-0">
-        <div className="mb-4 lg:hidden">
-          <h1 className="font-display text-2xl leading-tight font-semibold tracking-tight">Juega contra seis generaciones de IA</h1>
-          <div className="mt-3">
-            <RivalChips rival={rival} onChoose={chooseRival} />
-          </div>
+      {/* ---------- título y rivales (teléfono, tableta y portátil pequeño) ---------- */}
+      <Reveal className="min-w-0 lg:col-span-2 xl:hidden short:col-span-1 short:col-start-2 short:row-start-1">
+        {/* en portátiles bajos el título cede su altura al tablero; la pestaña activa ya dice dónde estás */}
+        <h1 className="font-display text-2xl leading-tight font-semibold tracking-tight lg:sr-only short:not-sr-only short:text-lg">Juega contra seis generaciones de IA</h1>
+        <div className="mt-3 lg:mt-0 short:mt-2">
+          <RivalChips rival={rival} onChoose={chooseRival} />
         </div>
+      </Reveal>
 
-        <div className="@container mx-auto w-full" style={{ maxWidth: 'max(300px, calc((100dvh - 250px) * 1.03))' }}>
-          <div className="mb-3 flex items-center justify-between gap-3">
+      {/* ---------- tablero ---------- */}
+      <Reveal as="section" aria-label="Partida" className="min-w-0 short:col-start-1 short:row-span-2 short:row-start-1">
+        <div
+          className="@container mx-auto w-full [--chrome:300px] sm:[--chrome:390px] lg:[--chrome:345px] xl:[--chrome:295px] short:[--chrome:150px]"
+          style={{ maxWidth: BOARD_FIT }}
+        >
+          <div className="mb-3 flex items-center justify-between gap-3 short:mb-1.5">
             <PlayerTag name="Tú" dot={youDot} active={!reviewing && humanTurn} align="left" />
             <span className="hidden min-w-0 truncate text-center text-xs text-mist @lg:block">{stripCaption}</span>
             <PlayerTag name={meta.name} dot={aiDot} active={!reviewing && !over && !humanTurn} align="right" />
@@ -563,7 +571,7 @@ export function PlayPage() {
               </motion.div>
             )}
           </AnimatePresence>
-          <div className="mt-3 grid min-h-12 text-center text-sm" role="status">
+          <div className="mt-3 grid min-h-12 text-center text-sm short:mt-1.5 short:min-h-10" role="status">
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.p
                 key={reviewing ? 'review' : over ? 'over' : status}
@@ -582,7 +590,7 @@ export function PlayPage() {
       </Reveal>
 
       {/* ---------- mente de la IA, jugadas y ajustes ---------- */}
-      <Reveal as="aside" className="space-y-4">
+      <Reveal as="aside" className="min-w-0 space-y-4 tablet:grid tablet:grid-cols-2 tablet:items-start tablet:gap-4 tablet:space-y-0 short:col-start-2">
         <AnimatePresence mode="wait" initial={false}>
           {reviewing ? (
             <motion.section
@@ -662,7 +670,7 @@ export function PlayPage() {
             <motion.section
               key="moves"
               layout="position"
-              className="surface p-5"
+              className="surface p-5 tablet:order-2 tablet:col-span-2"
               aria-label="Jugadas"
               initial={panelSwap(reduce).initial}
               animate={panelSwap(reduce).animate}
@@ -676,7 +684,12 @@ export function PlayPage() {
         </AnimatePresence>
 
         {/* los ajustes se deslizan cuando cambia lo de arriba, en vez de saltar */}
-        <motion.section layout="position" transition={reduce ? { duration: 0 } : springs.gentle} className="surface space-y-5 p-5" aria-label="Ajustes de la partida">
+        <motion.section
+          layout="position"
+          transition={reduce ? { duration: 0 } : springs.gentle}
+          className="surface space-y-5 p-5 tablet:order-1"
+          aria-label="Ajustes de la partida"
+        >
           <Segmented<0 | 1>
             label="¿Quién empieza?"
             value={humanSide}
