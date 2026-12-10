@@ -12,7 +12,8 @@
     "book": "tsx scripts/build-book.ts 9",
     "tournament": "tsx scripts/tournament.ts 300",
     "verify": "tsx scripts/verify-oracle.ts 300 14",
-    "bench": "tsx scripts/bench-solver.ts"
+    "bench": "tsx scripts/bench-solver.ts",
+    "qa": "npm run build && node -e \"for (const f of ['detect', 'harness']) require('fs').copyFileSync('scripts/qa/' + f + '.js', 'dist/' + f + '.js')\" && vite preview --port 5198"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.1",

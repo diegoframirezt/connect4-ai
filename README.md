@@ -69,8 +69,12 @@ web/                 sitio (Vite + React + TypeScript)
   src/ui/            interfaz
   src/data/          libro de aperturas y resultados del torneo
   scripts/           generador del libro, torneo y verificación del Oráculo
+  scripts/qa/        revisión automática de la interfaz
+docs/                bitácora del proyecto y reglas de la interfaz
 research/            proyecto original en Python, informe y aportes del equipo
 ```
+
+La [bitácora](docs/BITACORA.md) cuenta cómo llegó el proyecto hasta aquí, del notebook de clase al sitio, y qué falta. Las reglas de diseño de la interfaz y cómo revisarla antes de publicar están en [docs/INTERFAZ.md](docs/INTERFAZ.md).
 
 ## Ejecutar en local
 
@@ -81,6 +85,7 @@ npm run dev          # sitio en http://localhost:5173
 npm test             # pruebas
 npm run book         # regenerar el libro de aperturas (usa todos los núcleos)
 npm run tournament   # regenerar el torneo
+npm run qa           # build servido en :5198 con la revisión de interfaz (ver docs/INTERFAZ.md)
 ```
 
 La interfaz original en Pygame sigue funcionando: ver [`research/`](research/).
