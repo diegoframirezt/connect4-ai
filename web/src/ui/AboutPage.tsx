@@ -1,4 +1,8 @@
+import { motion, useInView, useReducedMotion, useScroll, useSpring } from 'motion/react'
+import { useRef } from 'react'
+import { AnimatedNumber, InView } from './animated'
 import { REPO_URL as REPO } from './links'
+import { motionTokens, springs } from './motion'
 import { PageHeader } from './PageHeader'
 
 interface Step {
@@ -59,79 +63,121 @@ const STEPS: Step[] = [
   },
 ]
 
-const FACTS = [
-  ['49 bits', 'por tablero, repartidos en dos enteros de 32 porque JavaScript no hace operaciones de bits de 64'],
-  ['~7 M', 'posiciones por segundo en el navegador para el solver exacto'],
-  ['10 687', 'posiciones de apertura resueltas de antemano, en paralelo con 22 hilos'],
-  ['0', 'peticiones a un servidor: todo corre en tu navegador, en Web Workers'],
+const FACTS: { value: number; prefix?: string; suffix?: string; label: string }[] = [
+  { value: 49, suffix: ' bits', label: 'por tablero, repartidos en dos enteros de 32 porque JavaScript no hace operaciones de bits de 64' },
+  { value: 7, prefix: '~', suffix: ' M', label: 'posiciones por segundo en el navegador para el solver exacto' },
+  { value: 10687, label: 'posiciones de apertura resueltas de antemano, en paralelo con 22 hilos' },
+  { value: 0, label: 'peticiones a un servidor: todo corre en tu navegador, en Web Workers' },
 ]
 
+/** Cifra que cuenta hasta su valor la primera vez que se ve. */
+function Fact({ value, prefix = '', suffix = '' }: { value: number; prefix?: string; suffix?: string }) {
+  const ref = useRef<HTMLElement>(null)
+  const seen = useInView(ref, { once: true, margin: '-60px' })
+  const format = (n: number) => `${prefix}${Math.round(n).toLocaleString('es').replace(/\./g, ' ')}${suffix}`
+  return (
+    <dt ref={ref} className="tabular font-display text-4xl font-semibold tracking-tight">
+      <span className="sr-only">{format(value)}</span>
+      <span aria-hidden="true">
+        <AnimatedNumber value={seen ? value : 0} format={format} />
+      </span>
+    </dt>
+  )
+}
+
+/** Hito de la línea de tiempo: el punto entra con un pequeño impulso cuando llega a la pantalla. */
+function StepDot({ tag }: { tag: string }) {
+  const reduce = useReducedMotion()
+  return (
+    <motion.span
+      className={`absolute top-0.5 -left-[46px] grid size-7 place-items-center rounded-full font-display text-[10px] font-semibold ${
+        tag === 'Nuevo' ? 'bg-amber text-ink' : 'bg-red text-white'
+      }`}
+      aria-hidden="true"
+      initial={reduce ? false : { scale: 0.4, opacity: 0 }}
+      whileInView={{ scale: 1, opacity: 1 }}
+      viewport={{ once: true, margin: '-80px' }}
+      transition={springs.snappy}
+    >
+      {tag === 'Nuevo' ? '+' : tag}
+    </motion.span>
+  )
+}
+
 export function AboutPage() {
+  const timeline = useRef<HTMLOListElement>(null)
+  const reduce = useReducedMotion()
+  // la línea de tiempo se dibuja a medida que se recorre
+  const { scrollYProgress } = useScroll({ target: timeline, offset: ['start 0.85', 'end 0.95'] })
+  const drawn = useSpring(scrollYProgress, springs.bar)
   return (
     <>
       <PageHeader title="De un proyecto de clase a jugar perfecto" sub="Qué hace cada algoritmo, qué falló en la primera versión y qué se mejoró." />
       <div className="mx-auto max-w-[1400px] px-4 pb-20 sm:px-6">
         <div className="grid gap-14 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
-          <ol className="relative space-y-10 border-l border-white/10 pl-8">
+          <ol ref={timeline} className="relative space-y-10 pl-8">
+            <span className="absolute inset-y-0 left-0 w-px bg-white/10" aria-hidden="true" />
+            <motion.span
+              className="absolute inset-y-0 left-0 w-px origin-top bg-gradient-to-b from-red via-amber to-amber"
+              style={{ scaleY: reduce ? 1 : drawn }}
+              aria-hidden="true"
+            />
             {STEPS.map((s) => (
               <li key={s.title} className="relative">
-                <span
-                  className={`absolute top-0.5 -left-[46px] grid size-7 place-items-center rounded-full font-display text-[10px] font-semibold ${
-                    s.tag === 'Nuevo' ? 'bg-amber text-ink' : 'bg-red text-white'
-                  }`}
-                  aria-hidden="true"
-                >
-                  {s.tag === 'Nuevo' ? '+' : s.tag}
-                </span>
-                <h2 className="font-display text-lg font-medium">
-                  <span className="sr-only">{s.tag}: </span>
-                  {s.title}
-                </h2>
-                <p className="mt-2 max-w-[68ch] leading-relaxed text-paper/90">{s.what}</p>
-                <p className="mt-2 max-w-[68ch] leading-relaxed text-mist">{s.now}</p>
-                {s.file && (
-                  <a className="mt-2 inline-block text-sm text-mist underline decoration-white/25 underline-offset-4 hover:text-paper" href={`${REPO}/blob/main/${s.file}`}>
-                    Ver el código original en Python
-                  </a>
-                )}
+                <StepDot tag={s.tag} />
+                <InView>
+                  <h2 className="font-display text-lg font-medium">
+                    <span className="sr-only">{s.tag}: </span>
+                    {s.title}
+                  </h2>
+                  <p className="mt-2 max-w-[68ch] leading-relaxed text-paper/90">{s.what}</p>
+                  <p className="mt-2 max-w-[68ch] leading-relaxed text-mist">{s.now}</p>
+                  {s.file && (
+                    <a className="mt-2 inline-block text-sm text-mist underline decoration-white/25 underline-offset-4 hover:text-paper" href={`${REPO}/blob/main/${s.file}`}>
+                      Ver el código original en Python
+                    </a>
+                  )}
+                </InView>
               </li>
             ))}
           </ol>
 
           <aside className="space-y-10">
             <dl className="space-y-6">
-              {FACTS.map(([n, label]) => (
-                <div key={n}>
-                  <dt className="tabular font-display text-4xl font-semibold tracking-tight">{n}</dt>
-                  <dd className="mt-1 max-w-[34ch] text-sm text-mist">{label}</dd>
-                </div>
+              {FACTS.map((f, i) => (
+                <InView key={f.label} delay={i * motionTokens.stagger.normal}>
+                  <Fact value={f.value} prefix={f.prefix} suffix={f.suffix} />
+                  <dd className="mt-1 max-w-[34ch] text-sm text-mist">{f.label}</dd>
+                </InView>
               ))}
             </dl>
 
-            <section className="surface p-6">
-              <h2 className="font-display text-base font-medium">Equipo</h2>
-              <p className="mt-2 text-sm leading-relaxed text-mist">
-                Las versiones V0 a V5 en Python, el informe y la interfaz en Pygame son de un proyecto de clase hecho por Andrey Conejo, Juan José Rodríguez y Diego Ramírez. La
-                reescritura en TypeScript, Minimax, el Oráculo, el libro de aperturas y este sitio son de Diego Ramírez.
-              </p>
-              <ul className="mt-4 space-y-1.5 text-sm">
-                <li>
-                  <a className="underline decoration-white/25 underline-offset-4 hover:decoration-paper" href={`${REPO}/blob/main/research/entrega.ipynb`}>
-                    Informe original (notebook)
-                  </a>
-                </li>
-                <li>
-                  <a className="underline decoration-white/25 underline-offset-4 hover:decoration-paper" href={`${REPO}/tree/main/research/python`}>
-                    Código original en Python
-                  </a>
-                </li>
-                <li>
-                  <a className="underline decoration-white/25 underline-offset-4 hover:decoration-paper" href="https://blog.gamesolver.org/solving-connect-four/01-introduction/">
-                    Pascal Pons, “Solving Connect 4”, base técnica del solver
-                  </a>
-                </li>
-              </ul>
-            </section>
+            <InView>
+              <section className="surface p-6">
+                <h2 className="font-display text-base font-medium">Equipo</h2>
+                <p className="mt-2 text-sm leading-relaxed text-mist">
+                  Las versiones V0 a V5 en Python, el informe y la interfaz en Pygame son de un proyecto de clase hecho por Andrey Conejo, Juan José Rodríguez y Diego Ramírez. La
+                  reescritura en TypeScript, Minimax, el Oráculo, el libro de aperturas y este sitio son de Diego Ramírez.
+                </p>
+                <ul className="mt-4 space-y-1.5 text-sm">
+                  <li>
+                    <a className="underline decoration-white/25 underline-offset-4 hover:decoration-paper" href={`${REPO}/blob/main/research/entrega.ipynb`}>
+                      Informe original (notebook)
+                    </a>
+                  </li>
+                  <li>
+                    <a className="underline decoration-white/25 underline-offset-4 hover:decoration-paper" href={`${REPO}/tree/main/research/python`}>
+                      Código original en Python
+                    </a>
+                  </li>
+                  <li>
+                    <a className="underline decoration-white/25 underline-offset-4 hover:decoration-paper" href="https://blog.gamesolver.org/solving-connect-four/01-introduction/">
+                      Pascal Pons, “Solving Connect 4”, base técnica del solver
+                    </a>
+                  </li>
+                </ul>
+              </section>
+            </InView>
           </aside>
         </div>
       </div>

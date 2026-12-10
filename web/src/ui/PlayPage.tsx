@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isCancelled } from '../engine/client'
 import { PLAYABLE } from '../engine/registry'
 import type { ColumnEval, EngineId, ThinkInfo } from '../engine/types'
+import { Reveal, Stagger } from './animated'
 import { Board, type Tone } from './Board'
 import { Button, Segmented, Toggle } from './controls'
 import { ENGINE_META, evalTone, formatOutcome } from './engines'
@@ -11,7 +12,7 @@ import { canPlay, replay } from './game'
 import { sleep, useEngineClient } from './hooks'
 import { IconRestart, IconSearch, IconUndo } from './icons'
 import { MindPanel, Thinking } from './MindPanel'
-import { motionTokens, springs } from './motion'
+import { motionTokens, springs, winSequence } from './motion'
 import { ELO, MAX_ELO, byElo } from './ratings'
 import { QUALITY_LABEL, QUALITY_TONE, reviewMove, type ReviewItem } from './review'
 
@@ -34,6 +35,19 @@ const TIME_OPTIONS = [
   { value: 1500, label: '1,5 s' },
   { value: 4000, label: '4 s' },
 ]
+
+/** Cada parte de la tarjeta de resultado, en secuencia. */
+const resultItem = (reduce: boolean | null) => ({
+  hidden: { opacity: 0, y: reduce ? 0 : motionTokens.distance.sm },
+  shown: { opacity: 1, y: 0, transition: reduce ? { duration: motionTokens.duration.fast } : springs.gentle },
+})
+
+/** Un panel lateral que se cambia por otro (mente ↔ revisión). */
+const panelSwap = (reduce: boolean | null) => ({
+  initial: { opacity: 0, y: reduce ? 0 : motionTokens.distance.sm },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, y: reduce ? 0 : -motionTokens.distance.xs },
+})
 
 const tints = (cols: (ColumnEval | null)[] | undefined | null): (Tone | null)[] | null => (cols ? cols.map((ev) => (ev ? evalTone(ev) : null)) : null)
 
@@ -103,6 +117,7 @@ function RivalRail({ rival, record, onChoose }: { rival: EngineId; record: Parti
 }
 
 function RivalChips({ rival, onChoose }: { rival: EngineId; onChoose: (id: EngineId) => void }) {
+  const reduce = useReducedMotion()
   return (
     <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Elige rival">
       {LADDER.map((id) => {
@@ -111,14 +126,18 @@ function RivalChips({ rival, onChoose }: { rival: EngineId; onChoose: (id: Engin
           <button
             key={id}
             type="button"
-            onClick={() => onChoose(id)}
+            onClick={(e) => {
+              onChoose(id)
+              e.currentTarget.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', inline: 'center', block: 'nearest' })
+            }}
             aria-pressed={active}
-            className={`flex shrink-0 items-center gap-2 rounded-full px-3.5 py-2 text-sm transition-colors duration-150 ${
-              active ? 'bg-paper font-medium text-ink' : 'bg-ink-2 text-mist ring-1 ring-white/[0.06]'
+            className={`relative flex shrink-0 items-center gap-2 rounded-full bg-ink-2 px-3.5 py-2 text-sm ring-1 ring-white/[0.06] transition-[color,transform] duration-150 active:scale-[0.96] ${
+              active ? 'font-medium text-ink' : 'text-mist'
             }`}
           >
-            {ENGINE_META[id].name}
-            <span className={`tabular text-xs ${active ? 'text-ink/60' : 'text-haze'}`}>{ELO[id]}</span>
+            {active && <motion.span layoutId="rival-chip" className="absolute inset-0 rounded-full bg-paper" transition={reduce ? { duration: 0 } : springs.snappy} />}
+            <span className="relative">{ENGINE_META[id].name}</span>
+            <span className={`tabular relative text-xs transition-colors duration-150 ${active ? 'text-ink/70' : 'text-mist'}`}>{ELO[id]}</span>
           </button>
         )
       })}
@@ -143,6 +162,7 @@ function PlayerTag({ name, dot, active, align }: { name: string; dot: string; ac
 
 function MoveList({ moves, items, cursor, onSelect }: { moves: number[]; items: (ReviewItem | null)[] | null; cursor: number | null; onSelect?: (i: number) => void }) {
   const ref = useRef<HTMLOListElement>(null)
+  const reduce = useReducedMotion()
   useEffect(() => {
     // desplaza solo la lista, nunca la página
     const list = ref.current
@@ -153,30 +173,50 @@ function MoveList({ moves, items, cursor, onSelect }: { moves: number[]; items: 
   }, [moves.length, cursor])
 
   return (
-    <ol ref={ref} className="no-scrollbar flex max-h-40 flex-wrap content-start gap-1.5 overflow-y-auto" aria-label="Jugadas de la partida">
-      {moves.map((c, i) => {
-        const it = items?.[i]
-        const current = cursor === i
-        const tone = it ? QUALITY_TONE[it.quality] : null
-        return (
-          <li key={i} data-current={current}>
-            <button
-              type="button"
-              disabled={!onSelect}
-              onClick={() => onSelect?.(i)}
-              title={it ? `Jugada ${i + 1}: ${QUALITY_LABEL[it.quality]}` : `Jugada ${i + 1}: columna ${c + 1}`}
-              className={`tabular relative flex h-8 items-center gap-1.5 rounded-[10px] pr-2.5 pl-1.5 text-xs transition-[background-color,box-shadow] duration-150 ${
-                current ? 'bg-ink-4 ring-2 ring-paper/70' : 'bg-ink/70 ring-1 ring-white/[0.05] enabled:hover:bg-ink-3'
-              }`}
+    <ol ref={ref} className="no-scrollbar -mt-1 flex max-h-41 flex-wrap content-start gap-1.5 overflow-y-auto pt-1 pr-1" aria-label="Jugadas de la partida">
+      <AnimatePresence mode="popLayout" initial={false}>
+        {moves.map((c, i) => {
+          const it = items?.[i]
+          const current = cursor === i
+          const tone = it ? QUALITY_TONE[it.quality] : null
+          return (
+            <motion.li
+              key={`${i}-${c}`}
+              data-current={current}
+              initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.8 }}
+              transition={reduce ? { duration: motionTokens.duration.fast } : springs.snappy}
             >
-              <span className={`size-4 rounded-full ${i % 2 === 0 ? 'bg-red' : 'bg-amber'}`} />
-              <span className="text-mist">{i + 1}.</span>
-              <span className="font-semibold">{c + 1}</span>
-              {tone === 'loss' && <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-loss ring-2 ring-ink-2" />}
-            </button>
-          </li>
-        )
-      })}
+              <button
+                type="button"
+                disabled={!onSelect}
+                onClick={() => onSelect?.(i)}
+                title={it ? `Jugada ${i + 1}: ${QUALITY_LABEL[it.quality]}` : `Jugada ${i + 1}: columna ${c + 1}`}
+                className={`tabular relative flex h-8 items-center gap-1.5 rounded-[10px] pr-2.5 pl-1.5 text-xs transition-[background-color,box-shadow] duration-150 ${
+                  current ? 'bg-ink-4 ring-2 ring-paper/70' : 'bg-ink/70 ring-1 ring-white/[0.05] enabled:hover:bg-ink-3'
+                }`}
+              >
+                <span className={`size-4 rounded-full ${i % 2 === 0 ? 'bg-red' : 'bg-amber'}`} />
+                <span className="text-mist">{i + 1}.</span>
+                <span className="font-semibold">{c + 1}</span>
+                <AnimatePresence>
+                  {tone === 'loss' && (
+                    <motion.span
+                      key="error"
+                      className="absolute -top-1 -right-1 size-2.5 rounded-full bg-loss ring-2 ring-ink-2"
+                      initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={reduce ? { duration: motionTokens.duration.fast } : springs.snappy}
+                    />
+                  )}
+                </AnimatePresence>
+              </button>
+            </motion.li>
+          )
+        })}
+      </AnimatePresence>
     </ol>
   )
 }
@@ -201,6 +241,8 @@ export function PlayPage() {
   const [cursor, setCursor] = useState<number | null>(null)
   const [engineError, setEngineError] = useState<string | null>(null)
   const [retry, setRetry] = useState(0)
+  /** número de partida: al cambiar, el tablero suelta las fichas viejas por abajo */
+  const [epoch, setEpoch] = useState(0)
   const recorded = useRef(false)
 
   const game = useMemo(() => replay(moves), [moves])
@@ -221,6 +263,7 @@ export function PlayPage() {
     ai.newGame()
     recorded.current = false
     setMoves([])
+    setEpoch((n) => n + 1)
     setAiInfo(null)
     setHintInfo(null)
     setThinking(false)
@@ -394,9 +437,9 @@ export function PlayPage() {
   const r = record[rival]
 
   return (
-    <div className="mx-auto grid max-w-[1400px] gap-6 px-4 pt-5 pb-16 sm:px-6 lg:grid-cols-[290px_minmax(0,1fr)_330px] lg:gap-8 lg:pt-8">
+    <Stagger className="mx-auto grid max-w-[1400px] gap-6 px-4 pt-5 pb-16 sm:px-6 lg:grid-cols-[290px_minmax(0,1fr)_330px] lg:gap-8 lg:pt-8">
       {/* ---------- título y rivales (escritorio) ---------- */}
-      <aside className="hidden lg:block">
+      <Reveal as="aside" className="hidden lg:block">
         <h1 className="font-display text-[1.45rem] leading-[1.15] font-semibold tracking-tight">Juega contra seis generaciones de IA</h1>
         <p className="mt-3 text-[15px] leading-relaxed text-mist">
           Desde un MCTS escrito en clase hasta un solver que resuelve el juego. Sobre el tablero ves cómo evalúa cada columna.
@@ -416,10 +459,10 @@ export function PlayPage() {
             {meta.blurb}
           </motion.p>
         </AnimatePresence>
-      </aside>
+      </Reveal>
 
       {/* ---------- tablero ---------- */}
-      <section aria-label="Partida" className="min-w-0">
+      <Reveal as="section" aria-label="Partida" className="min-w-0">
         <div className="mb-4 lg:hidden">
           <h1 className="font-display text-2xl leading-tight font-semibold tracking-tight">Juega contra seis generaciones de IA</h1>
           <div className="mt-3">
@@ -438,28 +481,42 @@ export function PlayPage() {
             {over && !reviewing ? (
               <motion.div
                 key="result"
-                initial={reduce ? { opacity: 0 } : { opacity: 0, y: motionTokens.distance.md, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, transition: { duration: motionTokens.duration.fast } }}
-                transition={{ ...springs.gentle, delay: 0.7 }}
+                variants={{
+                  hidden: reduce ? { opacity: 0 } : { opacity: 0, y: motionTokens.distance.md, scale: motionTokens.scale.subtle },
+                  shown: {
+                    opacity: 1,
+                    y: 0,
+                    scale: 1,
+                    transition: {
+                      ...(reduce ? { duration: motionTokens.duration.fast } : springs.gentle),
+                      delay: reduce ? 0 : winSequence.card,
+                      when: 'beforeChildren',
+                      staggerChildren: motionTokens.stagger.normal,
+                    },
+                  },
+                  gone: { opacity: 0, transition: { duration: motionTokens.duration.fast } },
+                }}
+                initial="hidden"
+                animate="shown"
+                exit="gone"
                 className="surface flex flex-col items-center gap-3 px-4 py-3 text-center @lg:h-[100px] @lg:flex-row @lg:justify-between @lg:px-5 @lg:py-0 @lg:text-left"
               >
-                <div className="min-w-0">
+                <motion.div className="min-w-0" variants={resultItem(reduce)}>
                   <p className={`font-display text-2xl font-semibold tracking-tight ${game.winner === -1 ? 'text-draw' : game.winner === humanSide ? 'text-win' : 'text-loss'}`}>
                     {game.winner === -1 ? 'Tablas' : game.winner === humanSide ? 'Ganaste' : `Ganó ${meta.name}`}
                   </p>
                   <p className="tabular mt-0.5 text-sm text-mist">
                     En {moves.length} jugadas{r ? `. Vas ${r.w}–${r.l}${r.d ? `–${r.d}` : ''} contra ${meta.name}` : ''}.
                   </p>
-                </div>
-                <div className="flex shrink-0 flex-wrap justify-center gap-2">
+                </motion.div>
+                <motion.div className="flex shrink-0 flex-wrap justify-center gap-2" variants={resultItem(reduce)}>
                   <Button variant="primary" onClick={newGame} icon={<IconRestart className="size-4" />}>
                     Revancha
                   </Button>
                   <Button onClick={startReview} icon={<IconSearch className="size-4" />}>
                     Revisar con el Oráculo
                   </Button>
-                </div>
+                </motion.div>
               </motion.div>
             ) : (
               <motion.div key="strip" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: motionTokens.duration.fast }}>
@@ -478,91 +535,148 @@ export function PlayPage() {
               onPlay={play}
               tint={tint}
               mark={mark}
+              epoch={epoch}
             />
           </div>
 
-          {engineError && (
-            <div role="alert" className="mt-3 flex flex-wrap items-center justify-center gap-3 rounded-[14px] bg-loss/10 px-4 py-3 text-sm text-loss ring-1 ring-loss/25">
-              <span>{engineError} La partida sigue guardada.</span>
-              <Button
-                onClick={() => {
-                  setEngineError(null)
-                  setRetry((n) => n + 1)
-                }}
-                icon={<IconRestart className="size-4" />}
+          <AnimatePresence>
+            {engineError && (
+              <motion.div
+                key="error"
+                role="alert"
+                className="mt-3 flex flex-wrap items-center justify-center gap-3 rounded-[14px] bg-loss/10 px-4 py-3 text-sm text-loss ring-1 ring-loss/25"
+                initial={reduce ? { opacity: 0 } : { opacity: 0, y: -motionTokens.distance.sm }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, transition: { duration: motionTokens.duration.fast } }}
+                transition={reduce ? { duration: motionTokens.duration.fast } : springs.gentle}
               >
-                Reintentar
-              </Button>
-            </div>
-          )}
-          <div className="mt-3 min-h-12 text-center text-sm" role="status">
-            {reviewing ? <p className="text-paper/90">{reviewCaption}</p> : <p className="text-mist">{over ? '' : status}</p>}
+                <span>{engineError} La partida sigue guardada.</span>
+                <Button
+                  onClick={() => {
+                    setEngineError(null)
+                    setRetry((n) => n + 1)
+                  }}
+                  icon={<IconRestart className="size-4" />}
+                >
+                  Reintentar
+                </Button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+          <div className="mt-3 grid min-h-12 text-center text-sm" role="status">
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.p
+                key={reviewing ? 'review' : over ? 'over' : status}
+                className={`[grid-area:1/1] ${reviewing ? 'text-paper/90' : 'text-mist'}`}
+                initial={{ opacity: 0, y: reduce ? 0 : motionTokens.distance.xs }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: motionTokens.duration.fast }}
+              >
+                {reviewing ? reviewCaption : over ? '' : status}
+              </motion.p>
+            </AnimatePresence>
             {over && !reviewing && <span className="sr-only">{status}</span>}
           </div>
         </div>
-      </section>
+      </Reveal>
 
       {/* ---------- mente de la IA, jugadas y ajustes ---------- */}
-      <aside className="space-y-4">
-        {reviewing ? (
-          <section className="surface p-5" aria-label="Revisión de la partida">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="font-display text-sm font-medium">Revisión del Oráculo</h2>
-              {done < moves.length && <Thinking />}
-            </div>
-            <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/[0.06]">
-              <div className="h-full origin-left bg-win/80 transition-transform duration-300" style={{ transform: `scaleX(${done / Math.max(1, moves.length)})` }} />
-            </div>
-            <dl className="mt-4 grid grid-cols-2 gap-3">
-              <div className="rounded-[14px] bg-ink/70 p-3">
-                <dt className="text-[13px] text-mist">Tus errores</dt>
-                <dd className={`tabular font-display text-2xl font-semibold ${yourErrors ? 'text-loss' : 'text-win'}`}>{yourErrors}</dd>
+      <Reveal as="aside" className="space-y-4">
+        <AnimatePresence mode="wait" initial={false}>
+          {reviewing ? (
+            <motion.section
+              key="review"
+              className="surface p-5"
+              aria-label="Revisión de la partida"
+              initial={panelSwap(reduce).initial}
+              animate={panelSwap(reduce).animate}
+              exit={panelSwap(reduce).exit}
+              transition={{ duration: motionTokens.duration.fast, ease: motionTokens.easing.smooth }}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-display text-sm font-medium">Revisión del Oráculo</h2>
+                <AnimatePresence>{done < moves.length && <Thinking key="thinking" />}</AnimatePresence>
               </div>
-              <div className="rounded-[14px] bg-ink/70 p-3">
-                <dt className="truncate text-[13px] text-mist">Errores de {meta.name}</dt>
-                <dd className={`tabular font-display text-2xl font-semibold ${theirErrors ? 'text-loss' : 'text-win'}`}>{theirErrors}</dd>
+              <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/[0.06]">
+                <motion.div
+                  className="h-full origin-left bg-win/80"
+                  initial={false}
+                  animate={{ scaleX: done / Math.max(1, moves.length) }}
+                  transition={reduce ? { duration: 0 } : springs.bar}
+                />
               </div>
-            </dl>
-            <p className="mt-3 text-[13px] leading-relaxed text-mist">
-              Una jugada es un error si empeora el resultado que garantizaba la posición: de ganar a empatar o perder, o de empatar a perder. Usa las flechas del teclado para
-              moverte.
-            </p>
-            <div className="mt-4 flex gap-2">
-              <Button onClick={() => setCursor((c) => Math.max(0, (c ?? 0) - 1))} disabled={cursor === 0} className="flex-1">
-                Anterior
+              <dl className="mt-4 grid grid-cols-2 gap-3">
+                <div className="rounded-[14px] bg-ink/70 p-3">
+                  <dt className="text-[13px] text-mist">Tus errores</dt>
+                  <dd className={`tabular font-display text-2xl font-semibold ${yourErrors ? 'text-loss' : 'text-win'}`}>{yourErrors}</dd>
+                </div>
+                <div className="rounded-[14px] bg-ink/70 p-3">
+                  <dt className="truncate text-[13px] text-mist">Errores de {meta.name}</dt>
+                  <dd className={`tabular font-display text-2xl font-semibold ${theirErrors ? 'text-loss' : 'text-win'}`}>{theirErrors}</dd>
+                </div>
+              </dl>
+              <p className="mt-3 text-[13px] leading-relaxed text-mist">
+                Una jugada es un error si empeora el resultado que garantizaba la posición: de ganar a empatar o perder, o de empatar a perder. Usa las flechas del teclado para
+                moverte.
+              </p>
+              <div className="mt-4 flex gap-2">
+                <Button onClick={() => setCursor((c) => Math.max(0, (c ?? 0) - 1))} disabled={cursor === 0} className="flex-1">
+                  Anterior
+                </Button>
+                <Button onClick={() => setCursor((c) => Math.min(moves.length - 1, (c ?? 0) + 1))} disabled={cursor === moves.length - 1} className="flex-1">
+                  Siguiente
+                </Button>
+              </div>
+              <Button variant="quiet" onClick={stopReview} className="mt-2 w-full">
+                Volver al resultado
               </Button>
-              <Button onClick={() => setCursor((c) => Math.min(moves.length - 1, (c ?? 0) + 1))} disabled={cursor === moves.length - 1} className="flex-1">
-                Siguiente
-              </Button>
-            </div>
-            <Button variant="quiet" onClick={stopReview} className="mt-2 w-full">
-              Volver al resultado
-            </Button>
-          </section>
-        ) : (
-          <MindPanel
-            title={`Mente de ${meta.name}`}
-            dot={aiDot}
-            info={aiInfo}
-            thinking={thinking}
-            budgetMs={timeMs}
-            mover={1 - humanSide}
-            emptyText={
-              humanSide === 0
-                ? 'Haz tu primera jugada y verás aquí cómo analiza el tablero: cuántas posiciones revisa, qué tan lejos ve y qué línea espera.'
-                : 'Preparando la primera jugada…'
-            }
-          />
-        )}
+            </motion.section>
+          ) : (
+            <motion.div
+              key="mind"
+              initial={panelSwap(reduce).initial}
+              animate={panelSwap(reduce).animate}
+              exit={panelSwap(reduce).exit}
+              transition={{ duration: motionTokens.duration.fast, ease: motionTokens.easing.smooth }}
+            >
+              <MindPanel
+                title={`Mente de ${meta.name}`}
+                dot={aiDot}
+                info={aiInfo}
+                thinking={thinking}
+                budgetMs={timeMs}
+                mover={1 - humanSide}
+                emptyText={
+                  humanSide === 0
+                    ? 'Haz tu primera jugada y verás aquí cómo analiza el tablero: cuántas posiciones revisa, qué tan lejos ve y qué línea espera.'
+                    : 'Preparando la primera jugada…'
+                }
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        {moves.length > 0 && (
-          <section className="surface p-5" aria-label="Jugadas">
-            <h2 className="mb-3 font-display text-sm font-medium">Jugadas</h2>
-            <MoveList moves={moves} items={review} cursor={reviewing ? cursor : null} onSelect={reviewing ? setCursor : undefined} />
-          </section>
-        )}
+        <AnimatePresence initial={false}>
+          {moves.length > 0 && (
+            <motion.section
+              key="moves"
+              layout="position"
+              className="surface p-5"
+              aria-label="Jugadas"
+              initial={panelSwap(reduce).initial}
+              animate={panelSwap(reduce).animate}
+              exit={{ opacity: 0, transition: { duration: motionTokens.duration.fast } }}
+              transition={reduce ? { duration: motionTokens.duration.fast } : springs.gentle}
+            >
+              <h2 className="mb-3 font-display text-sm font-medium">Jugadas</h2>
+              <MoveList moves={moves} items={review} cursor={reviewing ? cursor : null} onSelect={reviewing ? setCursor : undefined} />
+            </motion.section>
+          )}
+        </AnimatePresence>
 
-        <section className="surface space-y-5 p-5" aria-label="Ajustes de la partida">
+        {/* los ajustes se deslizan cuando cambia lo de arriba, en vez de saltar */}
+        <motion.section layout="position" transition={reduce ? { duration: 0 } : springs.gentle} className="surface space-y-5 p-5" aria-label="Ajustes de la partida">
           <Segmented<0 | 1>
             label="¿Quién empieza?"
             value={humanSide}
@@ -582,8 +696,8 @@ export function PlayPage() {
               Nueva
             </Button>
           </div>
-        </section>
-      </aside>
-    </div>
+        </motion.section>
+      </Reveal>
+    </Stagger>
   )
 }

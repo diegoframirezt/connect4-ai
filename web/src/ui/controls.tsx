@@ -49,6 +49,7 @@ export function Segmented<T extends string | number>({
 
 export function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
   const id = useId()
+  const reduce = useReducedMotion()
   return (
     <div className="flex items-center justify-between gap-4">
       <label htmlFor={id} className="cursor-pointer text-sm">
@@ -63,8 +64,12 @@ export function Toggle({ label, hint, checked, onChange }: { label: string; hint
         onClick={() => onChange(!checked)}
         className={`relative h-7 w-12 shrink-0 rounded-full transition-colors duration-200 ${checked ? 'bg-win' : 'bg-ink-4'}`}
       >
-        <span
-          className={`absolute top-1 left-1 size-5 rounded-full bg-paper shadow-[0_1px_3px_rgb(0_0_0/0.35)] transition-transform duration-200 ease-out ${checked ? 'translate-x-5' : 'translate-x-0'}`}
+        <motion.span
+          className="absolute top-1 left-1 size-5 rounded-full bg-paper shadow-[0_1px_3px_rgb(0_0_0/0.35)]"
+          initial={false}
+          animate={{ x: checked ? 20 : 0 }}
+          whileTap={reduce ? undefined : { scaleX: 1.15 }}
+          transition={reduce ? { duration: 0 } : springs.snappy}
         />
       </button>
     </div>

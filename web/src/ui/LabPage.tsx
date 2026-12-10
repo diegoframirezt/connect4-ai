@@ -1,8 +1,46 @@
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useState } from 'react'
 import type { EngineId } from '../engine/types'
+import { InView } from './animated'
 import { ENGINE_META, dec } from './engines'
+import { motionConfig, motionTokens } from './motion'
 import { PageHeader } from './PageHeader'
 import { TOURNAMENT as T, type WDL } from './ratings'
+
+/** Barra que crece desde su base la primera vez que entra en pantalla, una tras otra. */
+function GrowBar({ className, width, index }: { className: string; width: string; index: number }) {
+  const animate = motionConfig.shouldAnimate()
+  return (
+    <motion.span
+      className={`absolute inset-y-0 left-0 origin-left rounded-r-[4px] ${className}`}
+      style={{ width }}
+      initial={animate ? { scaleX: 0 } : false}
+      whileInView={{ scaleX: 1 }}
+      viewport={{ once: true, margin: '-40px' }}
+      transition={{ duration: motionTokens.duration.slow, ease: motionTokens.easing.smooth, delay: index * motionTokens.stagger.tight }}
+    />
+  )
+}
+
+/** Globo con el detalle de una barra o celda. */
+function Tip({ show, className, children }: { show: boolean; className: string; children: React.ReactNode }) {
+  const reduce = useReducedMotion()
+  return (
+    <AnimatePresence>
+      {show && (
+        <motion.span
+          className={`pointer-events-none absolute z-10 rounded-md bg-ink shadow-lg ${className}`}
+          initial={{ opacity: 0, scale: reduce ? 1 : motionTokens.scale.subtle }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: motionTokens.duration.instant }}
+        >
+          {children}
+        </motion.span>
+      )}
+    </AnimatePresence>
+  )
+}
 
 const pct = (r: WDL) => (r.w + r.d / 2) / Math.max(1, r.w + r.d + r.l)
 const isOriginal = (id: EngineId) => id === 'v0-original' || id === 'v4-original'
@@ -29,7 +67,7 @@ function EloChart() {
         <p className="mt-1 text-sm text-mist">Calculado con todas las partidas del torneo. Azar = 0; 400 puntos de diferencia equivalen a ganar unas 10 de cada 11.</p>
       </figcaption>
       <ol className="space-y-2.5">
-        {ranked.map((id) => {
+        {ranked.map((id, i) => {
           const v = T.elo[id]
           const totals = T.engines
             .filter((o) => o !== id)
@@ -49,15 +87,16 @@ function EloChart() {
             >
               <span className={`truncate text-sm ${isOriginal(id) ? 'text-mist' : ''}`}>{ENGINE_META[id].name}</span>
               <span className="relative h-5 rounded-r-[4px] bg-white/[0.03]">
-                <span
-                  className={`absolute inset-y-0 left-0 rounded-r-[4px] transition-[filter] duration-150 ${isOriginal(id) ? 'bg-[repeating-linear-gradient(135deg,#8d96c2_0_3px,transparent_3px_7px)]' : 'bg-draw'} ${hover === id ? 'brightness-125' : ''}`}
-                  style={{ width: `${Math.max(0.5, (v / max) * 100)}%` }}
+                <GrowBar
+                  index={i}
+                  className={`transition-[filter] duration-150 ${isOriginal(id) ? 'bg-[repeating-linear-gradient(135deg,#8d96c2_0_3px,transparent_3px_7px)]' : 'bg-draw'} ${hover === id ? 'brightness-125' : ''}`}
+                  width={`${Math.max(0.5, (v / max) * 100)}%`}
                 />
-                {hover === id && (
-                  <span className="tabular absolute top-1/2 left-2 z-10 -translate-y-1/2 rounded-md bg-ink px-2 py-0.5 text-xs whitespace-nowrap shadow-lg">
+                <span className="absolute top-1/2 left-2 -translate-y-1/2">
+                  <Tip show={hover === id} className="tabular -top-3 left-0 block px-2 py-0.5 text-xs whitespace-nowrap">
                     {totals.w} victorias, {totals.d} tablas, {totals.l} derrotas
-                  </span>
-                )}
+                  </Tip>
+                </span>
               </span>
               <span className="tabular text-right text-sm">{v}</span>
             </li>
@@ -116,11 +155,11 @@ function Matrix() {
                       style={{ background: cellColor(p), color: Math.abs(p - 0.5) > 0.3 ? '#0e1430' : '#eef0fa' }}
                     >
                       {Math.round(p * 100)}%
-                      {hover === k && (
-                        <span className="absolute bottom-full left-1/2 z-10 mb-1 -translate-x-1/2 rounded-md bg-ink px-2 py-1 font-normal whitespace-nowrap text-paper shadow-lg">
+                      <span className="absolute bottom-full left-1/2 mb-1 -translate-x-1/2">
+                        <Tip show={hover === k} className="bottom-0 left-1/2 block -translate-x-1/2 px-2 py-1 font-normal whitespace-nowrap text-paper">
                           {res.w} ganadas, {res.d} tablas, {res.l} perdidas
-                        </span>
-                      )}
+                        </Tip>
+                      </span>
                     </td>
                   )
                 })}
@@ -156,14 +195,11 @@ function Accuracy() {
         </p>
       </figcaption>
       <ol className="space-y-2.5 self-center">
-        {rows.map((r) => (
+        {rows.map((r, i) => (
           <li key={r.id} className="grid grid-cols-[6.5rem_1fr_3.75rem] items-center gap-3 sm:grid-cols-[10rem_1fr_4.5rem]" title={`${r.drops} partidas con error de ${r.games}`}>
             <span className={`truncate text-sm ${isOriginal(r.id) ? 'text-mist' : ''}`}>{ENGINE_META[r.id].name}</span>
             <span className="relative h-5 rounded-r-[4px] bg-white/[0.04]">
-              <span
-                className={`absolute inset-y-0 left-0 rounded-r-[4px] ${isOriginal(r.id) ? 'bg-[repeating-linear-gradient(135deg,#8d96c2_0_3px,transparent_3px_7px)]' : 'bg-win/80'}`}
-                style={{ width: `${r.ok * 100}%` }}
-              />
+              <GrowBar index={i} className={isOriginal(r.id) ? 'bg-[repeating-linear-gradient(135deg,#8d96c2_0_3px,transparent_3px_7px)]' : 'bg-win/80'} width={`${r.ok * 100}%`} />
             </span>
             <span className="tabular text-right text-sm">{dec(r.ok * 100, 1)} %</span>
           </li>
@@ -200,13 +236,19 @@ export function LabPage() {
         </p>
 
         <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-          <EloChart />
-          <Matrix />
+          <InView className="min-w-0">
+            <EloChart />
+          </InView>
+          <InView className="min-w-0" delay={motionTokens.stagger.normal}>
+            <Matrix />
+          </InView>
         </div>
 
-        <Accuracy />
+        <InView>
+          <Accuracy />
+        </InView>
 
-        <section className="pt-6">
+        <InView className="pt-6">
           <h2 className="font-display text-xl font-medium">Dos bugs del código original</h2>
           <p className="mt-1 max-w-[70ch] text-sm text-mist">
             Al portar el proyecto encontramos dos errores que no se notaban jugando a mano. Las versiones originales siguen aquí para medir cuánto costaban.
@@ -229,7 +271,7 @@ export function LabPage() {
               <p>La corrección pone el bloqueo obligatorio antes que cualquier otra regla.</p>
             </BugCard>
           </div>
-        </section>
+        </InView>
       </div>
     </>
   )

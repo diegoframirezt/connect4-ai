@@ -1,7 +1,9 @@
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { isCancelled } from '../engine/client'
 import { ALL_ENGINES } from '../engine/registry'
 import type { EngineId, ThinkInfo } from '../engine/types'
+import { Reveal, Stagger } from './animated'
 import { Board } from './Board'
 import { Button, Segmented, Toggle } from './controls'
 import { ENGINE_META } from './engines'
@@ -10,6 +12,7 @@ import { replay } from './game'
 import { sleep, useEngineClient } from './hooks'
 import { IconPause, IconPlay, IconRestart, IconStep, IconSwap } from './icons'
 import { MindPanel } from './MindPanel'
+import { motionTokens, springs } from './motion'
 import { PageHeader } from './PageHeader'
 import { ELO, byElo } from './ratings'
 
@@ -50,6 +53,28 @@ function EnginePicker({ label, value, onChange, dot }: { label: string; value: E
   )
 }
 
+/** Un número del marcador: cuando cambia, el nuevo entra desde arriba y el viejo sale hacia abajo. */
+function Score({ value, className }: { value: number; className: string }) {
+  const reduce = useReducedMotion()
+  const d = reduce ? 0 : motionTokens.distance.md
+  return (
+    <span className={`relative inline-grid overflow-hidden ${className}`}>
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.span
+          key={value}
+          className="[grid-area:1/1]"
+          initial={{ y: -d, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: d, opacity: 0 }}
+          transition={reduce ? { duration: motionTokens.duration.fast } : springs.snappy}
+        >
+          {value}
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  )
+}
+
 function randomOpening(): number[] {
   return [Math.floor(Math.random() * 7), Math.floor(Math.random() * 7)]
 }
@@ -67,6 +92,9 @@ export function ArenaPage() {
   const [tally, setTally] = useState({ red: 0, amber: 0, draw: 0 })
   const [stepOnce, setStepOnce] = useState(false)
   const [engineError, setEngineError] = useState<string | null>(null)
+  /** número de partida: al cambiar, el tablero suelta las fichas por abajo */
+  const [epoch, setEpoch] = useState(0)
+  const reduce = useReducedMotion()
 
   const game = useMemo(() => replay(moves), [moves])
   const over = game.winner !== null
@@ -81,6 +109,7 @@ export function ArenaPage() {
       setStepOnce(false)
       setInfos([null, null])
       setEngineError(null)
+      setEpoch((n) => n + 1)
       setMoves(randomStart ? randomOpening() : [])
     },
     [client, randomStart],
@@ -156,8 +185,8 @@ export function ArenaPage() {
     <>
       <PageHeader compact title="Ponlas a jugar entre ellas" sub="Elige dos motores y mira la partida jugada a jugada, con lo que piensa cada uno en su turno." />
 
-      <div className="mx-auto grid max-w-[1400px] gap-6 px-4 pb-16 sm:px-6 lg:grid-cols-[300px_minmax(0,1fr)_300px] lg:gap-8">
-        <div className="order-2 space-y-4 lg:order-1">
+      <Stagger className="mx-auto grid max-w-[1400px] gap-6 px-4 pb-16 sm:px-6 lg:grid-cols-[300px_minmax(0,1fr)_300px] lg:gap-8">
+        <Reveal className="order-2 space-y-4 lg:order-1">
           <section className="surface p-5" aria-label="Motor coral">
             <EnginePicker
               label="Coral, empieza"
@@ -171,9 +200,9 @@ export function ArenaPage() {
             />
           </section>
           <MindPanel title={names[0]} dot="bg-red" info={infos[0]} thinking={active && mover === 0 && !over} budgetMs={timeMs} mover={0} emptyText="Aún no ha jugado." />
-        </div>
+        </Reveal>
 
-        <section className="order-1 min-w-0 lg:order-2" aria-label="Partida entre motores">
+        <Reveal as="section" className="order-1 min-w-0 lg:order-2" aria-label="Partida entre motores">
           <div className="mx-auto w-full" style={{ maxWidth: 'max(300px, calc((100dvh - 330px) * 1.03))' }}>
             {/* marcador */}
             <div className="mb-3 flex items-center justify-between gap-3" aria-label={`Marcador: ${names[0]} ${tally.red}, tablas ${tally.draw}, ${names[1]} ${tally.amber}`}>
@@ -182,11 +211,11 @@ export function ArenaPage() {
                 <span className="truncate font-medium">{names[0]}</span>
               </span>
               <span className="tabular flex shrink-0 items-baseline gap-2.5 font-display text-2xl font-semibold">
-                <span className="text-red">{tally.red}</span>
-                <span className="text-base text-haze" title="Tablas">
-                  {tally.draw}
+                <Score value={tally.red} className="text-red" />
+                <span title="Tablas">
+                  <Score value={tally.draw} className="text-base text-mist" />
                 </span>
-                <span className="text-amber">{tally.amber}</span>
+                <Score value={tally.amber} className="text-amber" />
               </span>
               <span className="flex min-w-0 items-center justify-end gap-2 text-sm">
                 <span className="truncate font-medium">{names[1]}</span>
@@ -196,17 +225,27 @@ export function ArenaPage() {
 
             <EvalStrip columns={current?.columns ?? null} best={current?.bestMove} />
             <div className="mt-1">
-              <Board grid={game.grid} heights={game.heights} lastMove={lastMove} line={game.line} interactive={null} />
+              <Board grid={game.grid} heights={game.heights} lastMove={lastMove} line={game.line} interactive={null} epoch={epoch} />
             </div>
             <p className="mt-3 text-center font-display text-base" role="status">
               {status} <span className="font-sans text-sm text-mist">{played > 0 ? `${played} ${played === 1 ? 'partida jugada' : 'partidas jugadas'}.` : ''}</span>
             </p>
 
-            {engineError && (
-              <p role="alert" className="mt-3 rounded-[14px] bg-loss/10 px-4 py-3 text-center text-sm text-loss ring-1 ring-loss/25">
-                {engineError} Pulsa Seguir para reintentar.
-              </p>
-            )}
+            <AnimatePresence>
+              {engineError && (
+                <motion.p
+                  key="error"
+                  role="alert"
+                  className="mt-3 rounded-[14px] bg-loss/10 px-4 py-3 text-center text-sm text-loss ring-1 ring-loss/25"
+                  initial={reduce ? { opacity: 0 } : { opacity: 0, y: -motionTokens.distance.sm }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, transition: { duration: motionTokens.duration.fast } }}
+                  transition={reduce ? { duration: motionTokens.duration.fast } : springs.gentle}
+                >
+                  {engineError} Pulsa Seguir para reintentar.
+                </motion.p>
+              )}
+            </AnimatePresence>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
               {over ? (
                 <Button variant="primary" onClick={() => reset(true)} icon={<IconRestart className="size-4" />}>
@@ -233,9 +272,9 @@ export function ArenaPage() {
               </Button>
             </div>
           </div>
-        </section>
+        </Reveal>
 
-        <div className="order-3 space-y-4">
+        <Reveal className="order-3 space-y-4">
           <section className="surface p-5" aria-label="Motor ámbar">
             <EnginePicker
               label="Ámbar"
@@ -263,8 +302,8 @@ export function ArenaPage() {
             <Toggle label="Apertura al azar" hint="Las dos primeras jugadas" checked={randomStart} onChange={setRandomStart} />
             <Toggle label="Partidas seguidas" hint="Al terminar, empieza otra" checked={series} onChange={setSeries} />
           </section>
-        </div>
-      </div>
+        </Reveal>
+      </Stagger>
     </>
   )
 }

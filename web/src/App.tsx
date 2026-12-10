@@ -107,9 +107,19 @@ export default function App() {
               key={r.id}
               to={r.id}
               aria-current={active ? 'page' : undefined}
-              className={`flex h-16 flex-col items-center justify-center gap-1 text-[11px] transition-colors duration-150 ${active ? 'text-paper' : 'text-mist'}`}
+              className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] transition-colors duration-150 ${active ? 'text-paper' : 'text-mist'}`}
             >
-              <Icon className={`size-[22px] transition-transform duration-200 ${active ? 'scale-110 text-amber' : ''}`} />
+              {active && (
+                <motion.span layoutId="tab-indicator" className="absolute top-0 h-[3px] w-10 rounded-b-full bg-amber" transition={reduce ? { duration: 0 } : springs.snappy} />
+              )}
+              <motion.span
+                className={`transition-colors duration-150 ${active ? 'text-amber' : ''}`}
+                initial={false}
+                animate={{ scale: active && !reduce ? 1.1 : 1, y: active && !reduce ? -1 : 0 }}
+                transition={springs.snappy}
+              >
+                <Icon className="size-[22px]" />
+              </motion.span>
               {r.label}
             </Link>
           )
