@@ -1,31 +1,38 @@
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { motion } from 'motion/react'
 import type { ThinkInfo } from '../engine/types'
 import { AnimatedNumber } from './animated'
 import { SOURCE_LABEL, dec, formatCount, formatOutcome } from './engines'
-import { motionTokens, springs } from './motion'
+import { motionTokens } from './motion'
 
-/** Línea principal como fichas pequeñas que alternan color. Las que cambian entran con un impulso. */
+/** Jugadas de la línea esperada que se muestran; el resto se resume en "+N". */
+const PV_SHOWN = 12
+
+/**
+ * Línea principal como fichas pequeñas que alternan color.
+ * Cambia varias veces por segundo: se actualiza en su sitio, sin fundidos que dejen fichas viejas encimadas.
+ */
 export function PvDiscs({ pv, firstPlayer }: { pv: number[]; firstPlayer: number }) {
-  const reduce = useReducedMotion()
+  const shown = pv.slice(0, PV_SHOWN)
+  const rest = pv.length - shown.length
   return (
-    <ol className="flex flex-wrap gap-1" aria-label="Columnas de la línea esperada">
-      <AnimatePresence mode="popLayout" initial={false}>
-        {pv.map((c, i) => {
-          const p = (firstPlayer + i) % 2
-          return (
-            <motion.li
-              key={`${i}-${c}`}
-              className={`tabular grid size-6 place-items-center rounded-full text-[11px] font-semibold shadow-[inset_0_-2px_0_rgb(0_0_0/0.18)] ${p === 0 ? 'bg-red text-white' : 'bg-amber text-ink'}`}
-              initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.5 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.5 }}
-              transition={reduce ? { duration: motionTokens.duration.fast } : springs.snappy}
-            >
-              {c + 1}
-            </motion.li>
-          )
-        })}
-      </AnimatePresence>
+    <ol className="flex flex-wrap items-center gap-1" aria-label={`Columnas de la línea esperada: ${pv.map((c) => c + 1).join(', ')}`}>
+      {shown.map((c, i) => {
+        const p = (firstPlayer + i) % 2
+        return (
+          <li
+            key={i}
+            aria-hidden
+            className={`tabular grid size-6 place-items-center rounded-full text-[11px] font-semibold shadow-[inset_0_-2px_0_rgb(0_0_0/0.18)] transition-colors duration-150 ${p === 0 ? 'bg-red text-white' : 'bg-amber text-ink'}`}
+          >
+            {c + 1}
+          </li>
+        )
+      })}
+      {rest > 0 && (
+        <li aria-hidden className="tabular pl-1 text-xs text-mist">
+          +{rest}
+        </li>
+      )}
     </ol>
   )
 }
@@ -39,27 +46,26 @@ function Metric({ label, value, format }: { label: string; value: number | null;
   )
 }
 
-/** Píldora de "pensando". Va dentro de un AnimatePresence: entra y sale con escala. */
-export function Thinking() {
-  const reduce = useReducedMotion()
+/**
+ * Píldora de "pensando". Siempre ocupa su lugar y solo cambia de opacidad: en la Arena se enciende y apaga
+ * varias veces por segundo, y montarla y desmontarla con animación la dejaba a medio desvanecer.
+ */
+export function Thinking({ show }: { show: boolean }) {
   return (
-    <motion.span
-      className="flex items-center gap-2 rounded-full bg-amber/12 px-2.5 py-1 text-xs font-medium text-amber"
-      initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.85 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.85 }}
-      transition={reduce ? { duration: motionTokens.duration.fast } : springs.snappy}
+    <span
+      aria-hidden={!show}
+      className={`flex shrink-0 items-center gap-2 rounded-full bg-amber/12 px-2.5 py-1 text-xs font-medium text-amber transition-opacity duration-150 ${show ? 'opacity-100' : 'opacity-0'}`}
     >
       <span className="relative flex size-1.5">
         <span className="absolute inline-flex size-full animate-ping rounded-full bg-amber opacity-70 motion-reduce:hidden" />
         <span className="relative inline-flex size-1.5 rounded-full bg-amber" />
       </span>
       Pensando
-    </motion.span>
+    </span>
   )
 }
 
-const jugadas = (n: number) => `${Math.round(n)} jugadas`
+const jugadas = (n: number) => (Math.round(n) === 1 ? '1 jugada' : `${Math.round(n)} jugadas`)
 const seconds = (n: number) => `${dec(n, 2)} s`
 
 const VERDICT_TONE = { win: 'text-win', draw: 'text-draw', loss: 'text-loss' }
@@ -83,7 +89,6 @@ export function MindPanel({
   mover: number
   emptyText: string
 }) {
-  const reduce = useReducedMotion()
   const nps = info && info.elapsedMs > 5 ? (info.nodes / info.elapsedMs) * 1000 : 0
   const verdict = formatOutcome(info?.verdict)
   const progress = thinking && info && budgetMs ? Math.min(1, info.elapsedMs / budgetMs) : 0
@@ -101,32 +106,23 @@ export function MindPanel({
         />
       </div>
 
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="flex min-w-0 items-center gap-2.5 font-display text-sm font-medium">
-          <span className={`size-3 shrink-0 rounded-full ${dot}`} />
-          <span className="truncate">{title}</span>
-        </h2>
-        <AnimatePresence>{thinking && <Thinking key="thinking" />}</AnimatePresence>
-      </div>
+      {/* que está pensando ya lo dicen el titular ("Calculando…") y la barra de tiempo de arriba */}
+      <h2 className="flex min-w-0 items-center gap-2.5 font-display text-sm font-medium">
+        <span className={`size-3 shrink-0 rounded-full ${dot}`} />
+        <span className="truncate">{title}</span>
+      </h2>
 
       <div aria-live="polite" aria-atomic="true">
         {!info ? (
           <p className="mt-4 text-sm leading-relaxed text-mist">{emptyText}</p>
         ) : (
           <>
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.p
-                // se anima cuando cambia el tipo de veredicto; si solo cambia la cifra ("en 7" → "en 9") se actualiza en su sitio
-                key={verdict ? info.verdict!.type : thinking ? 'calc' : `col-${info.bestMove}`}
-                className={`mt-4 font-display text-[22px] leading-tight font-semibold tracking-tight ${verdict ? VERDICT_TONE[info.verdict!.type] : 'text-paper'}`}
-                initial={reduce ? { opacity: 0 } : { opacity: 0, y: motionTokens.distance.xs }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: motionTokens.duration.fast }}
-              >
-                {headline}
-              </motion.p>
-            </AnimatePresence>
+            {/* cambia con cada jugada (varias por segundo en la Arena): se actualiza en su sitio, solo el color transiciona */}
+            <p
+              className={`mt-4 font-display text-[22px] leading-tight font-semibold tracking-tight transition-colors duration-200 ${verdict ? VERDICT_TONE[info.verdict!.type] : 'text-paper'}`}
+            >
+              {headline}
+            </p>
             <p className="mt-1 text-sm text-mist">{SOURCE_LABEL[info.source ?? ''] ?? info.source}</p>
 
             <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3.5">

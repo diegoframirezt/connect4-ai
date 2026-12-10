@@ -30,7 +30,8 @@ export function EvalStrip({ columns, best, dim }: { columns: (ColumnEval | null)
         const t = ev ? evalTone(ev) : 'draw'
         const h = ev && ev.value !== null ? Math.max(0.06, (ev.value + 1) / 2) : 0
         const isBest = best === c && !!ev
-        const label = ev ? evalLabel(ev) : String(c + 1)
+        // sin datos, el número de la columna (las teclas 1 a 7); con datos de otras columnas, esta no se evaluó
+        const label = ev ? evalLabel(ev) : columns?.some(Boolean) ? '—' : String(c + 1)
         return (
           <div key={c} className="flex flex-col items-center gap-1.5 px-[16%]">
             <div className="relative h-12 w-full rounded-[7px] bg-white/[0.035] ring-1 ring-white/[0.04] ring-inset sm:h-16 short:h-8">
@@ -62,20 +63,11 @@ export function EvalStrip({ columns, best, dim }: { columns: (ColumnEval | null)
                 <motion.span layoutId={`best-${id}`} className="absolute -inset-[3px] rounded-[9px] ring-2 ring-paper/75" transition={reduce ? { duration: 0 } : springs.snappy} />
               )}
             </div>
-            <span className="relative grid min-h-[2.5em] w-full short:min-h-[1.4em] place-items-start justify-center text-[10px] leading-tight sm:text-xs">
-              <AnimatePresence mode="popLayout" initial={false}>
-                <motion.span
-                  // las cifras (porcentajes de MCTS, puntajes de Minimax) cambian varias veces por segundo: se actualizan en su sitio
-                  key={ev && /^[-+\d]/.test(label) ? `${t}-num` : `${t}-${label}`}
-                  className={`tabular text-center text-[10px] leading-tight text-balance sm:text-xs ${ev ? TONE_TEXT[t] : 'text-mist'} ${isBest ? 'font-semibold' : ''}`}
-                  initial={{ opacity: 0, y: reduce ? 0 : motionTokens.distance.xs }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: reduce ? 0 : -motionTokens.distance.xs }}
-                  transition={fade}
-                >
-                  {label}
-                </motion.span>
-              </AnimatePresence>
+            {/* la etiqueta cambia varias veces por segundo mientras el motor piensa: se reemplaza en su sitio, solo el color transiciona */}
+            <span
+              className={`tabular block min-h-[2.5em] w-full text-center text-[10px] leading-tight text-balance transition-colors duration-150 sm:text-xs short:min-h-[1.4em] ${ev ? TONE_TEXT[t] : 'text-mist'} ${isBest ? 'font-semibold' : ''}`}
+            >
+              {label}
             </span>
           </div>
         )

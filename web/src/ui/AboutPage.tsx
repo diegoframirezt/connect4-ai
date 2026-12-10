@@ -90,7 +90,7 @@ function StepDot({ tag }: { tag: string }) {
   const reduce = useReducedMotion()
   return (
     <motion.span
-      className={`absolute top-0.5 -left-[46px] grid size-7 place-items-center rounded-full font-display text-[10px] font-semibold ${
+      className={`absolute top-0.5 -left-12 grid size-7 place-items-center rounded-full font-display text-[10px] font-semibold ${
         tag === 'Nuevo' ? 'bg-amber text-ink' : 'bg-red text-white'
       }`}
       aria-hidden="true"
@@ -115,10 +115,10 @@ export function AboutPage() {
       <PageHeader title="De un proyecto de clase a jugar perfecto" sub="Qué hace cada algoritmo, qué falló en la primera versión y qué se mejoró." />
       <div className="mx-auto max-w-[1400px] px-4 pb-20 sm:px-6">
         <div className="grid gap-14 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
-          <ol ref={timeline} className="relative space-y-10 pl-8">
-            <span className="absolute inset-y-0 left-0 w-px bg-white/10" aria-hidden="true" />
+          <ol ref={timeline} className="relative space-y-10 pl-12">
+            <span className="absolute inset-y-0 left-3.5 w-px bg-white/10" aria-hidden="true" />
             <motion.span
-              className="absolute inset-y-0 left-0 w-px origin-top bg-gradient-to-b from-red via-amber to-amber"
+              className="absolute inset-y-0 left-3.5 w-px origin-top bg-gradient-to-b from-red via-amber to-amber"
               style={{ scaleY: reduce ? 1 : drawn }}
               aria-hidden="true"
             />

@@ -249,7 +249,7 @@ export function LabPage() {
           {dec(T.avgGameLength, 1)} jugadas en promedio. Se puede regenerar con <code className="rounded-md bg-ink-3 px-1.5 py-0.5 text-paper">npm run tournament</code>.
         </p>
 
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="grid gap-8 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
           <InView className="min-w-0">
             <EloChart />
           </InView>

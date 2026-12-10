@@ -571,19 +571,9 @@ export function PlayPage() {
               </motion.div>
             )}
           </AnimatePresence>
-          <div className="mt-3 grid min-h-12 text-center text-sm short:mt-1.5 short:min-h-10" role="status">
-            <AnimatePresence mode="popLayout" initial={false}>
-              <motion.p
-                key={reviewing ? 'review' : over ? 'over' : status}
-                className={`[grid-area:1/1] ${reviewing ? 'text-paper/90' : 'text-mist'}`}
-                initial={{ opacity: 0, y: reduce ? 0 : motionTokens.distance.xs }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: motionTokens.duration.fast }}
-              >
-                {reviewing ? reviewCaption : over ? '' : status}
-              </motion.p>
-            </AnimatePresence>
+          {/* texto de estado: se reemplaza en su sitio; un fundido cruzado dejaba dos frases encimadas */}
+          <div className="mt-3 min-h-12 text-center text-sm short:mt-1.5 short:min-h-10" role="status">
+            <p className={reviewing ? 'text-paper/90' : 'text-mist'}>{reviewing ? reviewCaption : over ? '' : status}</p>
             {over && !reviewing && <span className="sr-only">{status}</span>}
           </div>
         </div>
@@ -604,7 +594,7 @@ export function PlayPage() {
             >
               <div className="flex items-center justify-between gap-3">
                 <h2 className="font-display text-sm font-medium">Revisión del Oráculo</h2>
-                <AnimatePresence>{done < moves.length && <Thinking key="thinking" />}</AnimatePresence>
+                <Thinking show={done < moves.length} />
               </div>
               <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/[0.06]">
                 <motion.div
